@@ -1,0 +1,1 @@
+Auto-trim screenshots, add optional PNG watermarks, and copy to clipboard

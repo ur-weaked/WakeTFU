@@ -1,0 +1,7 @@
+4.2.0 (work in progress)
+
+Added & Improved
+- Renamed Watermark (.PNG) to Watermark with hot-swappable Image (.PNG) and Text modes (Single or Repeating diagonal tiles).
+- Added Text Watermark setup pop-up with Light/Dark preview, 12-char input, 6 colors, shadow/outline, size, opacity, rotation, and spacing.
+- Appended timestamp directly onto active text watermarks when enabled.
+- Added unsaved highlights on collapsed cards and a Save/Discard prompt on Start Auto-Edit.
