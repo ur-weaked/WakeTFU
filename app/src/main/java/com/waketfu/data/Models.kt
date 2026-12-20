@@ -69,11 +69,11 @@ data class QrCodeEntity(
 )
 
 data class GlobalMathSettings(
-    val problemCount: Int = 3,
+    val problemCount: Int = 4,
     val add: Boolean = true,
     val subtract: Boolean = true,
     val multiply: Boolean = true,
-    val divide: Boolean = false,
+    val divide: Boolean = true,
     val resetOnMistake: Boolean = false
 )
 

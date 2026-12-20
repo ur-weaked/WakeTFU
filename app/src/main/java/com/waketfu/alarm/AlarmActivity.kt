@@ -1,5 +1,7 @@
 package com.waketfu.alarm
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -31,7 +33,7 @@ import kotlinx.coroutines.launch
 
 class AlarmActivity : ComponentActivity() {
     private var focusLockActive = false
-    private var openingSystemSettings = false
+    private var leavingForSystemPrompt = false
     private var isRinging = true
     private var currentAlarmId = -1L
     private var currentIsTest = false
@@ -98,7 +100,13 @@ class AlarmActivity : ComponentActivity() {
                             stopServiceAndFinish()
                         }
                     },
-                    onOpeningSystemSettings = { openingSystemSettings = true }
+                    onOpeningSystemSettings = { leavingForSystemPrompt = true },
+                    onRequestCameraPermission = { launchPrompt ->
+                        requestUnlockedThen(launchPrompt)
+                    },
+                    onPermissionPromptFinished = {
+                        leavingForSystemPrompt = false
+                    }
                 )
             }
         }
@@ -114,18 +122,44 @@ class AlarmActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        openingSystemSettings = false
+        leavingForSystemPrompt = false
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (focusLockActive && !openingSystemSettings && isRinging && currentAlarmId > 0L) {
+        if (focusLockActive && !leavingForSystemPrompt && isRinging && currentAlarmId > 0L) {
             val relaunch = Intent(this, AlarmActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
                 putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
             }
             startActivity(relaunch)
+        }
+    }
+
+    private fun requestUnlockedThen(action: () -> Unit) {
+        leavingForSystemPrompt = true
+        val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        if (keyguardManager != null && keyguardManager.isKeyguardLocked) {
+            keyguardManager.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() {
+                        leavingForSystemPrompt = true
+                        action()
+                    }
+
+                    override fun onDismissCancelled() {
+                        leavingForSystemPrompt = false
+                    }
+
+                    override fun onDismissError() {
+                        leavingForSystemPrompt = false
+                    }
+                }
+            )
+        } else {
+            action()
         }
     }
 

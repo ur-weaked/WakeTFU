@@ -110,7 +110,9 @@ fun RingingScreen(
     onResumeRinging: () -> Unit,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
-    onOpeningSystemSettings: () -> Unit = {}
+    onOpeningSystemSettings: () -> Unit = {},
+    onRequestCameraPermission: (() -> Unit) -> Unit = { launchPrompt -> launchPrompt() },
+    onPermissionPromptFinished: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -134,7 +136,10 @@ fun RingingScreen(
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { granted -> hasCameraPermission = granted }
+    ) { granted ->
+        hasCameraPermission = granted
+        onPermissionPromptFinished()
+    }
 
     var phase by remember { mutableStateOf(RingPhase.RINGING) }
     var pausedSecondsLeft by remember { mutableIntStateOf(60) }
@@ -142,6 +147,7 @@ fun RingingScreen(
     var scanMatched by remember { mutableStateOf(false) }
     var torchEnabled by remember { mutableStateOf(false) }
     var hasFlashUnit by remember { mutableStateOf(false) }
+    var permissionAutoRequested by remember { mutableStateOf(false) }
 
     // Fresh random safe perimeter alignment chosen once per ringing session
     val iconAlignment = remember(alarm?.id) {
@@ -169,11 +175,15 @@ fun RingingScreen(
         if (phase == RingPhase.RINGING) {
             scanMatched = false
             torchEnabled = false
+            permissionAutoRequested = false
             return@LaunchedEffect
         }
         pausedSecondsLeft = 60
-        if (phase == RingPhase.SCANNING && !hasCameraPermission) {
-            permissionLauncher.launch(Manifest.permission.CAMERA)
+        if (phase == RingPhase.SCANNING && !hasCameraPermission && !permissionAutoRequested) {
+            permissionAutoRequested = true
+            onRequestCameraPermission {
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+            }
         }
         while (pausedSecondsLeft > 0) {
             delay(1_000L)
@@ -392,13 +402,19 @@ fun RingingScreen(
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
-                                        "Camera permission is required to scan QR codes (if set to \"Only this time\", allow it again to scan).",
+                                        "Camera permission is required to scan QR codes. If set to \"Only this time\", unlock and allow it again—or choose \"While using the app\" to skip this prompt.",
                                         textAlign = TextAlign.Center,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                        Button(
+                                            onClick = {
+                                                onRequestCameraPermission {
+                                                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                                                }
+                                            }
+                                        ) {
                                             Text("Allow camera")
                                         }
                                         OutlinedButton(onClick = {

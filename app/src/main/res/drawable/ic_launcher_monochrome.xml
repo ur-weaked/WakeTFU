@@ -16,9 +16,9 @@
         android:strokeLineCap="round"
         android:pathData="M77,37A11,11 0 0,0 66,27" />
 
-    <!-- Outer clock ring with exclamation mark cut out via evenOdd fill -->
+    <!-- Outer clock ring with exclamation mark cut out via evenOdd fill (shifted down +2.75dp) -->
     <path
         android:fillColor="#000000"
         android:fillType="evenOdd"
-        android:pathData="M54,32A24,24 0 1,1 53.99,32Z M54,41C56.76,41 59,43.24 59,46L57.8,59C57.62,61.0 55.98,62.5 54,62.5C52.02,62.5 50.38,61.0 50.2,59L49,46C49,43.24 51.24,41 54,41Z M54,66.2A4.3,4.3 0 1,1 53.99,66.2Z" />
+        android:pathData="M54,34.75A24,24 0 1,1 53.99,34.75Z M54,43.75C56.76,43.75 59,45.99 59,48.75L57.8,61.75C57.62,63.75 55.98,65.25 54,65.25C52.02,65.25 50.38,63.75 50.2,61.75L49,48.75C49,45.99 51.24,43.75 54,43.75Z M54,68.95A4.3,4.3 0 1,1 53.99,68.95Z" />
 </vector>

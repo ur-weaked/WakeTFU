@@ -34,7 +34,7 @@ class SettingsStore(private val context: Context) {
         val add = prefs[Keys.MATH_ADD] ?: true
         val sub = prefs[Keys.MATH_SUB] ?: true
         val mul = prefs[Keys.MATH_MUL] ?: true
-        val div = prefs[Keys.MATH_DIV] ?: false
+        val div = prefs[Keys.MATH_DIV] ?: true
         val hasAnyOp = add || sub || mul || div
 
         AppSettings(
@@ -42,7 +42,7 @@ class SettingsStore(private val context: Context) {
             use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
             focusLockEnabled = prefs[Keys.FOCUS_LOCK] ?: true,
             mathSettings = GlobalMathSettings(
-                problemCount = (prefs[Keys.MATH_COUNT] ?: 3).coerceIn(1, 20),
+                problemCount = (prefs[Keys.MATH_COUNT] ?: 4).coerceIn(1, 20),
                 add = if (hasAnyOp) add else true,
                 subtract = sub,
                 multiply = mul,

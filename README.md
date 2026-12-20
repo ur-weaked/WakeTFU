@@ -47,22 +47,29 @@ WakeTFU! is built to live quietly on your phone and never phone home.
 
 ## Download & Build
 
-- **Version:** `0.1.0` (pre-release)
+- **Version:** `0.1.5-pre` (pre-release)
 - **Package ID:** `com.waketfu`
 - **License:** [MIT](LICENSE)
 
 ### Build automatically on GitHub
 
 1. Upload the files in this folder to a new GitHub repository (keep `.github/workflows/build-apk.yml`).
-2. Push to `main` (or start the workflow manually in the **Actions** tab).
-3. Download **`WakeTFU-v0.1.0-debug.apk`** from **Actions → latest run → Artifacts**.
-4. To publish a GitHub Release automatically, tag a version:
+2. Add your persistent release signing secrets in GitHub (**Settings → Secrets and variables → Actions**):
+   - `ANDROID_KEYSTORE_BASE64`
+   - `ANDROID_KEYSTORE_PASSWORD`
+   - `ANDROID_KEY_ALIAS`
+   - `ANDROID_KEY_PASSWORD`
+   *(Using the same keystore lets every future release install cleanly on top of the previous one and keeps all your alarms & QR codes.)*
+3. Push to `main` (or run manually in **Actions**) and download **`WakeTFU-v0.1.5-pre.apk`** from **Artifacts**.
+4. To publish a GitHub **Pre-release** or **Release** automatically, tag a version:
    ```bash
-   git tag v0.1.0
-   git push origin v0.1.0
-   ```
+   git tag v0.1.5-pre   # tags containing '-' publish as a GitHub Pre-release
+   git push origin v0.1.5-pre
 
-*(Optional)* Add signing secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) in GitHub repository settings to build signed release APKs too.
+   # Later, once tested (bump versionName & versionCode first):
+   git tag v0.1.5       # publishes as a full Release (detected as newer by Obtainium)
+   git push origin v0.1.5
+   ```
 
 ### F-Droid submission checklist
 
@@ -70,7 +77,7 @@ Already included in this repo:
 - Pure open-source QR scanning (powered by ZXing — no proprietary Google libraries)
 - `LICENSE` file (MIT)
 - `dependenciesInfo` disabled in Gradle for clean, reproducible builds
-- Store metadata & temporary `512×512` `icon.png` in `fastlane/metadata/android/en-US/`
+- Store metadata & `512×512` `icon.png` in `fastlane/metadata/android/en-US/`
 - Adaptive & monochrome launcher icons in `res/drawable/` and `res/mipmap-anydpi-v26/`
 
-Before submitting to F-Droid, swap in your final icon if desired, add phone screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`, create a signed Git tag (e.g. `v0.1.0`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
+Before submitting to F-Droid, add phone screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`, create a signed Git tag (e.g. `v0.1.5`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
