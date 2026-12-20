@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +31,7 @@ import kotlin.math.abs
 
 private val ItemHeight = 44.dp
 private val PickerHeight = 220.dp
+private const val LOOP_MULTIPLIER = 400
 
 @Composable
 fun ClockWheelPicker(
@@ -82,6 +82,7 @@ fun ClockWheelPicker(
             WheelColumn(
                 items = hourItems,
                 selectedIndex = displayHourIndex,
+                loop = true,
                 onSelectedIndexChange = { idx ->
                     val nextHour = if (use24HourFormat) {
                         idx
@@ -110,6 +111,7 @@ fun ClockWheelPicker(
             WheelColumn(
                 items = minuteItems,
                 selectedIndex = minute.coerceIn(0, 59),
+                loop = true,
                 onSelectedIndexChange = { idx -> onTimeChange(hour24, idx) }
             )
 
@@ -117,6 +119,7 @@ fun ClockWheelPicker(
                 WheelColumn(
                     items = periodItems,
                     selectedIndex = if (isPm) 1 else 0,
+                    loop = false,
                     onSelectedIndexChange = { idx ->
                         val wantPm = idx == 1
                         val nextHour = when {
@@ -137,19 +140,26 @@ fun ClockWheelPicker(
 private fun WheelColumn(
     items: List<String>,
     selectedIndex: Int,
+    loop: Boolean,
     onSelectedIndexChange: (Int) -> Unit,
     widthDp: Int = 72
 ) {
-    val safeIndex = selectedIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0))
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = safeIndex)
+    val size = items.size.coerceAtLeast(1)
+    val safeIndex = selectedIndex.coerceIn(0, size - 1)
+    val totalCount = if (loop) size * LOOP_MULTIPLIER else size
+    val middleBase = if (loop) (LOOP_MULTIPLIER / 2) * size else 0
+    val initialVirtualIndex = middleBase + safeIndex
+
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialVirtualIndex)
     val flingBehavior = rememberSnapFlingBehavior(lazyListState = listState)
-    val centeredIndex by remember {
-        derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)) }
+    val centeredVirtual by remember {
+        derivedStateOf { listState.firstVisibleItemIndex.coerceIn(0, totalCount - 1) }
     }
+    val centeredReal = centeredVirtual % size
 
     LaunchedEffect(listState.isScrollInProgress) {
-        if (!listState.isScrollInProgress && centeredIndex != safeIndex) {
-            onSelectedIndexChange(centeredIndex)
+        if (!listState.isScrollInProgress && centeredReal != safeIndex) {
+            onSelectedIndexChange(centeredReal)
         }
     }
 
@@ -161,8 +171,10 @@ private fun WheelColumn(
             .height(PickerHeight)
             .width(widthDp.dp)
     ) {
-        itemsIndexed(items) { index, label ->
-            val distance = abs(index - centeredIndex)
+        items(count = totalCount) { virtualIndex ->
+            val realIndex = virtualIndex % size
+            val label = items[realIndex]
+            val distance = abs(virtualIndex - centeredVirtual)
             val targetAlpha = when (distance) {
                 0 -> 1f
                 1 -> 0.5f

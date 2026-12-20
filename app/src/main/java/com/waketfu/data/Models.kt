@@ -79,5 +79,6 @@ data class GlobalMathSettings(
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val use24HourFormat: Boolean = false,
+    val focusLockEnabled: Boolean = true,
     val mathSettings: GlobalMathSettings = GlobalMathSettings()
 )

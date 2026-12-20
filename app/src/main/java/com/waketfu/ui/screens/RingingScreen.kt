@@ -1,7 +1,10 @@
 package com.waketfu.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -35,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -92,11 +96,24 @@ fun RingingScreen(
     onSnooze: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         )
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -331,15 +348,27 @@ fun RingingScreen(
                                 } else {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.padding(16.dp)
                                     ) {
                                         Text(
-                                            "Camera permission is required to scan QR codes.",
-                                            textAlign = TextAlign.Center
+                                            "Camera permission is required to scan QR codes (if set to \"Only this time\", allow it again to scan).",
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.bodySmall
                                         )
-                                        Spacer(Modifier.height(8.dp))
-                                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                                            Text("Allow camera")
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                                Text("Allow camera")
+                                            }
+                                            OutlinedButton(onClick = {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                        data = Uri.fromParts("package", context.packageName, null)
+                                                    }
+                                                )
+                                            }) {
+                                                Text("App info")
+                                            }
                                         }
                                     }
                                 }

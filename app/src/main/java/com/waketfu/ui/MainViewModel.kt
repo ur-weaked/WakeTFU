@@ -132,12 +132,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.setUse24HourFormat(enabled) }
     }
 
+    fun setFocusLockEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setFocusLockEnabled(enabled) }
+    }
+
     fun updateMathSettings(mathSettings: GlobalMathSettings) {
         viewModelScope.launch { settingsStore.updateMathSettings(mathSettings) }
     }
 
     fun newAlarmTemplate(): AlarmEntity = AlarmEntity(
-        hour = 7,
+        hour = 4,
         minute = 0,
         repeatMode = RepeatMode.DAYS.name,
         daysOfWeekCsv = "1,2,3,4,5",

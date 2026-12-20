@@ -17,6 +17,7 @@ class SettingsStore(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
+        val FOCUS_LOCK = booleanPreferencesKey("focus_lock_enabled")
         val MATH_COUNT = intPreferencesKey("math_count")
         val MATH_ADD = booleanPreferencesKey("math_add")
         val MATH_SUB = booleanPreferencesKey("math_sub")
@@ -39,6 +40,7 @@ class SettingsStore(private val context: Context) {
         AppSettings(
             themeMode = theme,
             use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
+            focusLockEnabled = prefs[Keys.FOCUS_LOCK] ?: true,
             mathSettings = GlobalMathSettings(
                 problemCount = (prefs[Keys.MATH_COUNT] ?: 3).coerceIn(1, 20),
                 add = if (hasAnyOp) add else true,
@@ -56,6 +58,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setUse24HourFormat(enabled: Boolean) {
         context.dataStore.edit { it[Keys.USE_24_HOUR] = enabled }
+    }
+
+    suspend fun setFocusLockEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.FOCUS_LOCK] = enabled }
     }
 
     suspend fun updateMathSettings(settings: GlobalMathSettings) {

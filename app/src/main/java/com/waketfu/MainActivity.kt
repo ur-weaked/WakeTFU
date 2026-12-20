@@ -2,16 +2,24 @@ package com.waketfu
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -28,16 +36,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,7 +60,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,10 +88,12 @@ import com.waketfu.ui.theme.WakeTFUTheme
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* handled gracefully */ }
+    ) { /* reflected automatically on resume in Settings */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
@@ -91,6 +109,15 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.SYSTEM -> systemDark
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
+            }
+
+            LaunchedEffect(darkTheme) {
+                val style = if (darkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
             }
 
             WakeTFUTheme(darkTheme = darkTheme) {
@@ -111,32 +138,86 @@ private fun WakeTFURoot(vm: MainViewModel) {
     var menuOpen by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
 
+    fun handleBackOrClose() {
+        when {
+            currentScreen != AppScreen.ALARMS -> {
+                currentScreen = AppScreen.ALARMS
+                menuOpen = true
+            }
+            menuOpen -> {
+                menuOpen = false
+            }
+        }
+    }
+
+    // Intercept Back only when editing is closed, we are on a sub-page, or menu is open
+    BackHandler(enabled = editingAlarm == null && (menuOpen || currentScreen != AppScreen.ALARMS)) {
+        handleBackOrClose()
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ),
                     title = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "WakeTFU!",
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.clickable { currentScreen = AppScreen.ALARMS }
-                            )
-                            if (currentScreen != AppScreen.ALARMS) {
-                                Text(
-                                    text = " / ${currentScreen.title}",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.Normal
+                        Text(
+                            text = "WakeTFU!",
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.clickable {
+                                currentScreen = AppScreen.ALARMS
+                                menuOpen = false
+                            }
+                        )
+                    },
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                if (!menuOpen && currentScreen == AppScreen.ALARMS) {
+                                    menuOpen = true
+                                } else {
+                                    handleBackOrClose()
+                                }
+                            }
+                        ) {
+                            AnimatedContent(
+                                targetState = menuOpen || currentScreen != AppScreen.ALARMS,
+                                transitionSpec = {
+                                    (fadeIn(tween(140)) + scaleIn(tween(140), initialScale = 0.8f)) togetherWith
+                                        (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f))
+                                },
+                                label = "menu_icon_morph"
+                            ) { showClose ->
+                                Icon(
+                                    imageVector = if (showClose) Icons.Default.Close else Icons.Default.Menu,
+                                    contentDescription = if (showClose) "Close or back to Alarms" else "Open menu"
                                 )
                             }
                         }
-                    },
-                    actions = {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Open menu")
-                        }
                     }
                 )
+            },
+            floatingActionButton = {
+                AnimatedVisibility(
+                    visible = currentScreen == AppScreen.ALARMS && editingAlarm == null && !menuOpen,
+                    enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)),
+                    exit = fadeOut(tween(120)) + scaleOut(tween(120))
+                ) {
+                    FloatingActionButton(
+                        onClick = { editingAlarm = vm.newAlarmTemplate() to true },
+                        shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                        modifier = Modifier.navigationBarsPadding()
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add alarm")
+                    }
+                }
             }
         ) { innerPadding ->
             AnimatedContent(
@@ -175,6 +256,7 @@ private fun WakeTFURoot(vm: MainViewModel) {
                         settings = settings,
                         onThemeModeChange = vm::setThemeMode,
                         onUse24HourChange = vm::setUse24HourFormat,
+                        onFocusLockChange = vm::setFocusLockEnabled,
                         onMathSettingsChange = vm::updateMathSettings
                     )
                 }
@@ -212,16 +294,19 @@ private fun WakeTFURoot(vm: MainViewModel) {
                 tonalElevation = 6.dp
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Menu", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = { menuOpen = false }) {
+                        IconButton(onClick = { handleBackOrClose() }) {
                             Icon(Icons.Default.Close, contentDescription = "Close menu")
                         }
                     }
@@ -245,7 +330,7 @@ private fun WakeTFURoot(vm: MainViewModel) {
 
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "WakeTFU! v${BuildConfig.VERSION_NAME}",
+                        text = "weaked",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -261,8 +346,8 @@ private fun WakeTFURoot(vm: MainViewModel) {
                 qrCodes = qrCodes,
                 use24HourFormat = settings.use24HourFormat,
                 mathSettings = settings.mathSettings,
-                onSave = { updated ->
-                    vm.saveAlarm(updated)
+                onSave = { saved ->
+                    vm.saveAlarm(saved)
                     editingAlarm = null
                 },
                 onDismiss = { editingAlarm = null }

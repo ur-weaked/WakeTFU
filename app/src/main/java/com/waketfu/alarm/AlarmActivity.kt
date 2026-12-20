@@ -1,13 +1,16 @@
 package com.waketfu.alarm
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +35,7 @@ class AlarmActivity : ComponentActivity() {
     private var currentAlarmId = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         enableLockScreenFlags()
 
@@ -48,13 +52,25 @@ class AlarmActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
+            LaunchedEffect(darkTheme) {
+                val style = if (darkTheme) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            LaunchedEffect(settings.focusLockEnabled) {
+                focusLockActive = settings.focusLockEnabled
+            }
+
             var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
             var assignedCode by remember { mutableStateOf<QrCodeEntity?>(null) }
 
             LaunchedEffect(currentAlarmId) {
                 val loaded = app.repository.getAlarm(currentAlarmId)
                 alarm = loaded
-                focusLockActive = loaded?.focusLockEnabled == true
                 assignedCode = loaded?.assignedCodeId?.let { app.repository.getQrCode(it) }
             }
 

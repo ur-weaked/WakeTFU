@@ -21,7 +21,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.SkipNext
@@ -184,8 +183,7 @@ fun AlarmsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${AlarmScheduleCalculator.formatScheduleSummary(nextAlarm)} · QR: ${codeLabel(nextAlarm.assignedCodeId)}" +
-                                    if (nextAlarm.focusLockEnabled) " · Focus lock" else "",
+                                text = "${AlarmScheduleCalculator.formatScheduleSummary(nextAlarm)} · QR: ${codeLabel(nextAlarm.assignedCodeId)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -353,12 +351,6 @@ fun AlarmsScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                if (alarm.focusLockEnabled) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(13.dp))
-                                        Text("Focus lock", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
                             }
                         }
 
@@ -406,7 +398,7 @@ fun AlarmsScreen(
             }
         }
 
-        item { Spacer(Modifier.height(24.dp)) }
+        item { Spacer(Modifier.height(88.dp)) }
     }
 }
 

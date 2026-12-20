@@ -1,11 +1,13 @@
 package com.waketfu.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,20 +15,31 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -75,10 +88,10 @@ fun AlarmEditorDialog(
     var intervalDays by remember { mutableIntStateOf(initialAlarm.intervalDays.coerceIn(2, 365)) }
     var assignedCodeId by remember { mutableStateOf(initialAlarm.assignedCodeId) }
     var emergencyExitMode by remember { mutableStateOf(initialAlarm.emergencyExitEnum()) }
-    var focusLock by remember { mutableStateOf(initialAlarm.focusLockEnabled) }
     var snoozeEnabled by remember { mutableStateOf(initialAlarm.snoozeEnabled) }
     var vibrate by remember { mutableStateOf(initialAlarm.vibrate) }
     var qrExpanded by remember { mutableStateOf(false) }
+    var showDiscardDialog by remember { mutableStateOf(false) }
 
     val draft = initialAlarm.copy(
         label = label,
@@ -89,248 +102,334 @@ fun AlarmEditorDialog(
         intervalDays = intervalDays,
         assignedCodeId = assignedCodeId,
         emergencyExitMode = emergencyExitMode.name,
-        focusLockEnabled = focusLock,
         snoozeEnabled = snoozeEnabled,
         vibrate = vibrate
     )
+
+    val canSave = repeatMode != RepeatMode.DAYS || selectedDays.isNotEmpty()
+    val isDirty = remember(draft, initialAlarm) {
+        draft.label.trim() != initialAlarm.label.trim() ||
+            draft.hour != initialAlarm.hour ||
+            draft.minute != initialAlarm.minute ||
+            draft.repeatMode != initialAlarm.repeatMode ||
+            draft.daysOfWeekCsv != initialAlarm.daysList().joinToString(",") ||
+            draft.intervalDays != initialAlarm.intervalDays.coerceIn(2, 365) ||
+            draft.assignedCodeId != initialAlarm.assignedCodeId ||
+            draft.emergencyExitMode != initialAlarm.emergencyExitMode ||
+            draft.snoozeEnabled != initialAlarm.snoozeEnabled ||
+            draft.vibrate != initialAlarm.vibrate
+    }
+
     val preview = remember(draft) {
         if (repeatMode == RepeatMode.DAYS && selectedDays.isEmpty()) emptyList()
         else AlarmScheduleCalculator.getUpcomingOccurrences(draft, ZonedDateTime.now(), 3)
     }
 
+    fun requestClose() {
+        if (isDirty) {
+            showDiscardDialog = true
+        } else {
+            onDismiss()
+        }
+    }
+
     Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        onDismissRequest = { requestClose() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = true
+        )
     ) {
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface,
+        BackHandler(enabled = true) { requestClose() }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .navigationBarsPadding()
+                .imePadding()
         ) {
-            Column(
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 3.dp,
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 600.dp)
             ) {
-                Text(
-                    text = if (isNew) "New alarm" else "Edit alarm",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-
-                ClockWheelPicker(
-                    hour24 = hour,
-                    minute = minute,
-                    use24HourFormat = use24HourFormat,
-                    onTimeChange = { h, m ->
-                        hour = h
-                        minute = m
-                    }
-                )
-
-                OutlinedTextField(
-                    value = label,
-                    onValueChange = { label = it },
-                    label = { Text("Label") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Repeat schedule", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    SlidingSegmentedControl(
-                        items = listOf(RepeatMode.ONCE, RepeatMode.DAYS, RepeatMode.INTERVAL),
-                        selectedItem = repeatMode,
-                        label = {
-                            when (it) {
-                                RepeatMode.ONCE -> "Once"
-                                RepeatMode.DAYS -> "Days"
-                                RepeatMode.INTERVAL -> "Every X days"
-                            }
-                        },
-                        onSelect = { repeatMode = it }
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 84.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    ClockWheelPicker(
+                        hour24 = hour,
+                        minute = minute,
+                        use24HourFormat = use24HourFormat,
+                        onTimeChange = { h, m ->
+                            hour = h
+                            minute = m
+                        }
                     )
 
-                    AnimatedVisibility(
-                        visible = repeatMode == RepeatMode.DAYS,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                DAY_LABELS.forEach { (dayNum, letter) ->
-                                    val active = dayNum in selectedDays
-                                    FilterChip(
-                                        selected = active,
+                    OutlinedTextField(
+                        value = label,
+                        onValueChange = { label = it },
+                        label = { Text("Label") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Repeat schedule", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        SlidingSegmentedControl(
+                            items = listOf(RepeatMode.ONCE, RepeatMode.DAYS, RepeatMode.INTERVAL),
+                            selectedItem = repeatMode,
+                            label = {
+                                when (it) {
+                                    RepeatMode.ONCE -> "Once"
+                                    RepeatMode.DAYS -> "Days"
+                                    RepeatMode.INTERVAL -> "Every X days"
+                                }
+                            },
+                            onSelect = { repeatMode = it }
+                        )
+
+                        // Fixed slot height keeps the editor card steady across Once / Days / Every X days
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            AnimatedContent(
+                                targetState = repeatMode,
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                                label = "repeat_mode_body"
+                            ) { mode ->
+                                when (mode) {
+                                    RepeatMode.ONCE -> {
+                                        Text(
+                                            text = preview.firstOrNull()?.let {
+                                                "Rings once on ${AlarmScheduleCalculator.formatShortDate(it)}"
+                                            } ?: "Rings once at the next matching time.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+
+                                    RepeatMode.DAYS -> {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                DAY_LABELS.forEach { (dayNum, letter) ->
+                                                    val active = dayNum in selectedDays
+                                                    FilterChip(
+                                                        selected = active,
+                                                        onClick = {
+                                                            selectedDays = if (active) selectedDays - dayNum else selectedDays + dayNum
+                                                        },
+                                                        label = { Text(letter) }
+                                                    )
+                                                }
+                                            }
+                                            if (selectedDays.isEmpty()) {
+                                                Text(
+                                                    "Pick at least one weekday.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            } else if (preview.isNotEmpty()) {
+                                                Text(
+                                                    text = "Next: " + preview.joinToString(" · ") {
+                                                        AlarmScheduleCalculator.formatShortDate(it)
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    RepeatMode.INTERVAL -> {
+                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                OutlinedButton(onClick = { intervalDays = (intervalDays - 1).coerceAtLeast(2) }) {
+                                                    Text("−")
+                                                }
+                                                Text(
+                                                    text = "Every $intervalDays days",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(365) }) {
+                                                    Text("+")
+                                                }
+                                            }
+                                            if (preview.isNotEmpty()) {
+                                                Text(
+                                                    text = "Next: " + preview.joinToString(" · ") {
+                                                        AlarmScheduleCalculator.formatShortDate(it)
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("QR code to stop alarm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        val selectedLabel = assignedCodeId?.let { id -> qrCodes.find { it.id == id }?.name } ?: "Any scannable QR code"
+                        ExposedDropdownMenuBox(
+                            expanded = qrExpanded,
+                            onExpandedChange = { qrExpanded = !qrExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = qrExpanded) },
+                                modifier = Modifier
+                                    .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = qrExpanded,
+                                onDismissRequest = { qrExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Any scannable QR code") },
+                                    onClick = {
+                                        assignedCodeId = null
+                                        qrExpanded = false
+                                    }
+                                )
+                                qrCodes.forEach { code ->
+                                    DropdownMenuItem(
+                                        text = { Text(code.name) },
                                         onClick = {
-                                            selectedDays = if (active) selectedDays - dayNum else selectedDays + dayNum
-                                        },
-                                        label = { Text(letter) }
+                                            assignedCodeId = code.id
+                                            qrExpanded = false
+                                        }
                                     )
                                 }
                             }
-                            if (selectedDays.isEmpty()) {
-                                Text(
-                                    "Pick at least one weekday.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = repeatMode == RepeatMode.INTERVAL,
-                        enter = fadeIn() + expandVertically(),
-                        exit = fadeOut() + shrinkVertically()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            OutlinedButton(onClick = { intervalDays = (intervalDays - 1).coerceAtLeast(2) }) {
-                                Text("−")
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Emergency exit (math)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        SlidingSegmentedControl(
+                            items = EmergencyExitMode.entries,
+                            selectedItem = emergencyExitMode,
+                            label = { it.label },
+                            onSelect = { emergencyExitMode = it },
+                            indicatorColor = {
+                                if (it == EmergencyExitMode.NONE) MaterialTheme.colorScheme.tertiary
+                                else MaterialTheme.colorScheme.primary
+                            },
+                            activeContentColor = {
+                                if (it == EmergencyExitMode.NONE) MaterialTheme.colorScheme.onTertiary
+                                else MaterialTheme.colorScheme.onPrimary
                             }
-                            Text(
-                                text = "Every $intervalDays days",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(365) }) {
-                                Text("+")
-                            }
-                        }
-                    }
-
-                    if (preview.isNotEmpty()) {
+                        )
                         Text(
-                            text = "Next: " + preview.joinToString(" · ") {
-                                AlarmScheduleCalculator.formatShortDate(it)
+                            text = if (emergencyExitMode == EmergencyExitMode.NONE) {
+                                "QR scan only — no emergency exit icon appears while ringing."
+                            } else {
+                                "Small 40dp icon appears at a random spot (${mathSettings.problemCount} equations: ${MathEquationGenerator.formatOperatorSymbols(mathSettings)})."
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("QR code to stop alarm", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    val selectedLabel = assignedCodeId?.let { id -> qrCodes.find { it.id == id }?.name } ?: "Any scannable QR code"
-                    ExposedDropdownMenuBox(
-                        expanded = qrExpanded,
-                        onExpandedChange = { qrExpanded = !qrExpanded }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        OutlinedTextField(
-                            value = selectedLabel,
-                            onValueChange = {},
-                            readOnly = true,
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = qrExpanded) },
-                            modifier = Modifier
-                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = qrExpanded,
-                            onDismissRequest = { qrExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Any scannable QR code") },
-                                onClick = {
-                                    assignedCodeId = null
-                                    qrExpanded = false
-                                }
-                            )
-                            qrCodes.forEach { code ->
-                                DropdownMenuItem(
-                                    text = { Text(code.name) },
-                                    onClick = {
-                                        assignedCodeId = code.id
-                                        qrExpanded = false
-                                    }
-                                )
-                            }
-                        }
+                        Text("Allow snooze (${initialAlarm.snoozeMinutes} min)", fontWeight = FontWeight.Medium)
+                        Switch(checked = snoozeEnabled, onCheckedChange = { snoozeEnabled = it })
                     }
-                }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Emergency exit (math)", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                    SlidingSegmentedControl(
-                        items = EmergencyExitMode.entries,
-                        selectedItem = emergencyExitMode,
-                        label = { it.label },
-                        onSelect = { emergencyExitMode = it },
-                        indicatorColor = {
-                            if (it == EmergencyExitMode.NONE) MaterialTheme.colorScheme.tertiary
-                            else MaterialTheme.colorScheme.primary
-                        },
-                        activeContentColor = {
-                            if (it == EmergencyExitMode.NONE) MaterialTheme.colorScheme.onTertiary
-                            else MaterialTheme.colorScheme.onPrimary
-                        }
-                    )
-                    Text(
-                        text = if (emergencyExitMode == EmergencyExitMode.NONE) {
-                            "QR scan only — no emergency exit icon appears while ringing."
-                        } else {
-                            "Small 40dp icon spawns at a random spot while ringing (${mathSettings.problemCount} equations: ${MathEquationGenerator.formatOperatorSymbols(mathSettings)})."
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Focus lock", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Relaunch alarm screen if you leave before dismissing.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = focusLock, onCheckedChange = { focusLock = it })
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Allow snooze (${initialAlarm.snoozeMinutes} min)", fontWeight = FontWeight.Medium)
-                    Switch(checked = snoozeEnabled, onCheckedChange = { snoozeEnabled = it })
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Vibrate while ringing", fontWeight = FontWeight.Medium)
-                    Switch(checked = vibrate, onCheckedChange = { vibrate = it })
-                }
-
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) { Text("Cancel") }
-                    Button(
-                        enabled = repeatMode != RepeatMode.DAYS || selectedDays.isNotEmpty(),
-                        onClick = { onSave(draft) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Save alarm")
+                        Text("Vibrate while ringing", fontWeight = FontWeight.Medium)
+                        Switch(checked = vibrate, onCheckedChange = { vibrate = it })
                     }
+
+                    Spacer(Modifier.height(4.dp))
                 }
             }
+
+            // Bottom-left circular X cancel button
+            SmallFloatingActionButton(
+                onClick = { requestClose() },
+                shape = CircleShape,
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(16.dp)
+            ) {
+                Icon(Icons.Default.Close, contentDescription = "Cancel")
+            }
+
+            // Bottom-right circular checkmark Save FAB
+            FloatingActionButton(
+                onClick = { if (canSave) onSave(draft) },
+                shape = CircleShape,
+                containerColor = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = if (canSave) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(16.dp)
+            ) {
+                Icon(Icons.Default.Check, contentDescription = if (isNew) "Save new alarm" else "Save alarm")
+            }
         }
+    }
+
+    if (showDiscardDialog) {
+        AlertDialog(
+            onDismissRequest = { showDiscardDialog = false },
+            title = { Text("Save changes?") },
+            text = { Text("You have unsaved changes to this alarm.") },
+            confirmButton = {
+                Button(
+                    enabled = canSave,
+                    onClick = {
+                        showDiscardDialog = false
+                        onSave(draft)
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { showDiscardDialog = false }) { Text("Keep editing") }
+                    TextButton(
+                        onClick = {
+                            showDiscardDialog = false
+                            onDismiss()
+                        }
+                    ) { Text("Discard") }
+                }
+            }
+        )
     }
 }

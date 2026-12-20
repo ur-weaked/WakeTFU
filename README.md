@@ -47,7 +47,7 @@ WakeTFU! is built to live quietly on your phone and never phone home.
 
 ## Download & Build
 
-- **Version:** `0.0.4`
+- **Version:** `0.1.0` (pre-release)
 - **Package ID:** `com.waketfu`
 - **License:** [MIT](LICENSE)
 
@@ -55,11 +55,11 @@ WakeTFU! is built to live quietly on your phone and never phone home.
 
 1. Upload the files in this folder to a new GitHub repository (keep `.github/workflows/build-apk.yml`).
 2. Push to `main` (or start the workflow manually in the **Actions** tab).
-3. Download **`WakeTFU-v0.0.4-debug.apk`** from **Actions → latest run → Artifacts**.
+3. Download **`WakeTFU-v0.1.0-debug.apk`** from **Actions → latest run → Artifacts**.
 4. To publish a GitHub Release automatically, tag a version:
    ```bash
-   git tag v0.0.4
-   git push origin v0.0.4
+   git tag v0.1.0
+   git push origin v0.1.0
    ```
 
 *(Optional)* Add signing secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) in GitHub repository settings to build signed release APKs too.
@@ -73,4 +73,4 @@ Already included in this repo:
 - Store metadata & temporary `512×512` `icon.png` in `fastlane/metadata/android/en-US/`
 - Adaptive & monochrome launcher icons in `res/drawable/` and `res/mipmap-anydpi-v26/`
 
-Before submitting to F-Droid, swap in your final icon if desired, add phone screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`, create a signed Git tag (e.g. `v0.0.4`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
+Before submitting to F-Droid, swap in your final icon if desired, add phone screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`, create a signed Git tag (e.g. `v0.1.0`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
