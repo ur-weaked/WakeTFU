@@ -27,7 +27,7 @@ data class AlarmEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
     val label: String = "",
-    val hour: Int = 7,
+    val hour: Int = 4,
     val minute: Int = 0,
     val enabled: Boolean = true,
     val repeatMode: String = RepeatMode.DAYS.name,
@@ -39,6 +39,7 @@ data class AlarmEntity(
     /** Null means accept any valid non-empty QR code */
     val assignedCodeId: Long? = null,
     val emergencyExitMode: String = EmergencyExitMode.MEDIUM.name,
+    /** Retained for Room schema compatibility; global Focus lock lives in AppSettings. */
     val focusLockEnabled: Boolean = true,
     val snoozeEnabled: Boolean = true,
     val snoozeMinutes: Int = 5,

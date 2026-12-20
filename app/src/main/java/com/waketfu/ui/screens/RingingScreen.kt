@@ -44,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +61,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.EmergencyExitMode
 import com.waketfu.data.GlobalMathSettings
@@ -93,19 +97,20 @@ fun RingingScreen(
     onPauseRinging: () -> Unit,
     onResumeRinging: () -> Unit,
     onDismiss: () -> Unit,
-    onSnooze: () -> Unit
+    onSnooze: () -> Unit,
+    onOpeningSystemSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
                 hasCameraPermission = ContextCompat.checkSelfPermission(
                     context,
                     Manifest.permission.CAMERA
@@ -211,7 +216,7 @@ fun RingingScreen(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 val (time, period) = formatClock(
-                                    alarm?.hour ?: 7,
+                                    alarm?.hour ?: 4,
                                     alarm?.minute ?: 0,
                                     use24HourFormat
                                 )
@@ -361,6 +366,7 @@ fun RingingScreen(
                                                 Text("Allow camera")
                                             }
                                             OutlinedButton(onClick = {
+                                                onOpeningSystemSettings()
                                                 context.startActivity(
                                                     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
                                                         data = Uri.fromParts("package", context.packageName, null)
@@ -373,10 +379,10 @@ fun RingingScreen(
                                     }
                                 }
                             }
-                            if (scanMessage != null) {
+                            scanMessage?.let { message ->
                                 Spacer(Modifier.height(12.dp))
                                 Text(
-                                    text = scanMessage!!,
+                                    text = message,
                                     color = MaterialTheme.colorScheme.error,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -455,9 +461,9 @@ fun RingingScreen(
                                     modifier = Modifier.fillMaxWidth()
                                 )
 
-                                if (mathError != null) {
+                                mathError?.let { errorText ->
                                     Text(
-                                        mathError!!,
+                                        text = errorText,
                                         color = MaterialTheme.colorScheme.error,
                                         style = MaterialTheme.typography.bodySmall
                                     )
@@ -466,7 +472,7 @@ fun RingingScreen(
                                 Button(
                                     modifier = Modifier.fillMaxWidth().height(52.dp),
                                     onClick = {
-                                        val parsed = answerInput.trim().toIntOrNull()
+                                        val parsed = answerInput.trim().replace('−', '-').toIntOrNull()
                                         if (parsed == current.answer) {
                                             answerInput = ""
                                             if (equationIndex + 1 >= equations.size) {

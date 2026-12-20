@@ -38,7 +38,6 @@ class AlarmService : Service() {
     private var vibrator: Vibrator? = null
     private var previousAlarmVolume: Int? = null
     private var shouldVibrate: Boolean = true
-    private var activeAlarmId: Long = -1L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -83,7 +82,6 @@ class AlarmService : Service() {
                     return START_NOT_STICKY
                 }
 
-                activeAlarmId = alarmId
                 val app = application as WakeTFUApp
                 serviceScope.launch {
                     val alarm = app.repository.getAlarm(alarmId)
@@ -221,7 +219,6 @@ class AlarmService : Service() {
         runCatching { vibrator?.cancel() }
         vibrator = null
         restorePreviousAlarmVolume()
-        activeAlarmId = -1L
     }
 
     private fun ensureNotificationChannel() {

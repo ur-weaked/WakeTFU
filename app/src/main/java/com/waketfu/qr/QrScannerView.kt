@@ -9,8 +9,13 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -22,6 +27,7 @@ import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Pure open-source CameraX + ZXing QR scanner.
@@ -32,8 +38,14 @@ fun QrScannerView(
     modifier: Modifier = Modifier,
     onQrDetected: (String) -> Unit
 ) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val latestOnQrDetected by rememberUpdatedState(onQrDetected)
+    val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
+    val disposed = remember { AtomicBoolean(false) }
+    var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+
     val reader = remember {
         MultiFormatReader().apply {
             setHints(
@@ -47,6 +59,8 @@ fun QrScannerView(
 
     DisposableEffect(Unit) {
         onDispose {
+            disposed.set(true)
+            runCatching { cameraProvider?.unbindAll() }
             cameraExecutor.shutdown()
         }
     }
@@ -57,7 +71,10 @@ fun QrScannerView(
             val previewView = PreviewView(ctx)
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
+                if (disposed.get()) return@addListener
                 val provider = providerFuture.get()
+                cameraProvider = provider
+
                 val preview = Preview.Builder().build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
@@ -67,9 +84,15 @@ fun QrScannerView(
 
                 analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                     try {
-                        val decoded = decodeQrFrame(imageProxy, reader)
-                        if (!decoded.isNullOrBlank()) {
-                            onQrDetected(decoded)
+                        if (!disposed.get()) {
+                            val decoded = decodeQrFrame(imageProxy, reader)
+                            if (!decoded.isNullOrBlank()) {
+                                mainExecutor.execute {
+                                    if (!disposed.get()) {
+                                        latestOnQrDetected(decoded)
+                                    }
+                                }
+                            }
                         }
                     } finally {
                         reader.reset()
@@ -86,7 +109,7 @@ fun QrScannerView(
                         analysis
                     )
                 }
-            }, ContextCompat.getMainExecutor(ctx))
+            }, mainExecutor)
             previewView
         }
     )

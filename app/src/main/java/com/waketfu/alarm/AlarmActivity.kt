@@ -31,8 +31,10 @@ import kotlinx.coroutines.launch
 
 class AlarmActivity : ComponentActivity() {
     private var focusLockActive = false
+    private var openingSystemSettings = false
     private var isRinging = true
     private var currentAlarmId = -1L
+    private var currentIsTest = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -41,7 +43,8 @@ class AlarmActivity : ComponentActivity() {
 
         val app = application as WakeTFUApp
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
-        val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        val isTest = currentIsTest
 
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -94,7 +97,8 @@ class AlarmActivity : ComponentActivity() {
                             AlarmScheduler.scheduleSnooze(this, loaded.id, loaded.snoozeMinutes)
                             stopServiceAndFinish()
                         }
-                    }
+                    },
+                    onOpeningSystemSettings = { openingSystemSettings = true }
                 )
             }
         }
@@ -108,12 +112,18 @@ class AlarmActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        openingSystemSettings = false
+    }
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (focusLockActive && isRinging && currentAlarmId > 0L) {
+        if (focusLockActive && !openingSystemSettings && isRinging && currentAlarmId > 0L) {
             val relaunch = Intent(this, AlarmActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
+                putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
             }
             startActivity(relaunch)
         }

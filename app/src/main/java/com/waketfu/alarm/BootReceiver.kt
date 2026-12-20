@@ -18,7 +18,7 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 app.repository.getEnabledAlarms().forEach { alarm ->
-                    AlarmScheduler.scheduleAlarm(context, alarm)
+                    AlarmScheduler.scheduleAlarm(app, alarm)
                 }
             } finally {
                 pendingResult.finish()
