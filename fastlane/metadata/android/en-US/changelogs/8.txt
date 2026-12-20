@@ -1,5 +1,0 @@
-4.1.3 (work in progress)
-
-Added & Improved
-- Added inline "Unsaved" status notes next to each Save button (Crop Trim, Watermark, and Set Custom Screen Size).
-- Updated the App Info dialog with a "Get updates" section and Get it on GitHub / Get it on Obtainium badges.
