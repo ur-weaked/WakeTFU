@@ -1,0 +1,22 @@
+package com.waketfu
+
+import android.app.Application
+import com.waketfu.data.AlarmRepository
+import com.waketfu.data.SettingsStore
+import com.waketfu.data.WakeTFUDatabase
+
+class WakeTFUApp : Application() {
+    lateinit var database: WakeTFUDatabase
+        private set
+    lateinit var repository: AlarmRepository
+        private set
+    lateinit var settingsStore: SettingsStore
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        database = WakeTFUDatabase.getInstance(this)
+        repository = AlarmRepository(database)
+        settingsStore = SettingsStore(this)
+    }
+}

@@ -1,0 +1,16 @@
+WakeTFU! is a bold, private, offline Android alarm app built for heavy sleepers who want to actually get out of bed.
+
+Key features:
+- Always max volume: Automatically turns alarm volume to 100% while ringing, blocks hardware volume buttons from silencing it, and restores your previous volume once dismissed.
+- QR code dismissal: Every alarm requires scanning a QR code to turn off — either a specific code you place across the room, or any scannable QR code when you travel.
+- 1-minute breathing room: Tapping Stop (or the hidden emergency exit icon) pauses the ringing for 60 seconds so you can scan or solve in peace. If time runs out or you go back, the alarm kicks right back in at full volume.
+- Sneaky emergency math exit: Optionally allow a small, subtle emergency icon placed at a random spot on the ringing screen. Choose None, Easy, Medium, or Hard per alarm and customize equation count and operators in Settings.
+- Snooze when you need it: Keep snooze available on alarms that need a softer backup.
+- Flexible repeat schedules: Pick one-time alarms, specific days of the week, or every X days (great for shifts and rotating routines).
+- Clean, calm design: Rotating digital clock wheel, smooth transitions, and adaptive Light, Dark, or System themes.
+
+Privacy first:
+- 100% offline — no internet permission at all.
+- No account, no ads, no analytics, and no tracking.
+- QR scanning happens strictly on your device using open-source ZXing; camera frames are never saved or sent anywhere.
+- All alarms and settings stay locally on your phone.

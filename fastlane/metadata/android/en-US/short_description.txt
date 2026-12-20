@@ -1,0 +1,1 @@
+Max-volume offline alarm that only stops with a QR scan or math exit.

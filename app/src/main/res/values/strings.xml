@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">WakeTFU!</string>
+    <string name="alarm_channel_name">Ringing alarms</string>
+    <string name="alarm_channel_description">High-priority full-screen max-volume alarm notifications</string>
+</resources>

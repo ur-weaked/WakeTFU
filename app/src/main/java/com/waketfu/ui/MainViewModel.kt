@@ -1,0 +1,148 @@
+package com.waketfu.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.waketfu.WakeTFUApp
+import com.waketfu.alarm.AlarmScheduler
+import com.waketfu.alarm.AlarmService
+import com.waketfu.data.AlarmEntity
+import com.waketfu.data.AppSettings
+import com.waketfu.data.GlobalMathSettings
+import com.waketfu.data.QrCodeEntity
+import com.waketfu.data.RepeatMode
+import com.waketfu.data.ThemeMode
+import com.waketfu.domain.AlarmScheduleCalculator
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+enum class AppScreen(val title: String) {
+    ALARMS("Alarms"),
+    QR_CODES("QR Codes"),
+    SETTINGS("Settings")
+}
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as WakeTFUApp
+    private val repository = app.repository
+    private val settingsStore = app.settingsStore
+
+    val alarms: StateFlow<List<AlarmEntity>> = repository.observeAlarms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val qrCodes: StateFlow<List<QrCodeEntity>> = repository.observeQrCodes()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val settings: StateFlow<AppSettings> = settingsStore.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    fun saveAlarm(alarm: AlarmEntity) {
+        viewModelScope.launch {
+            val normalized = alarm.copy(
+                label = alarm.label.trim(),
+                anchorEpochDay = alarm.anchorEpochDay ?: LocalDate.now().toEpochDay(),
+                intervalDays = alarm.intervalDays.coerceIn(2, 365),
+                skipEpochDay = null
+            )
+            val id = repository.saveAlarm(normalized)
+            val saved = normalized.copy(id = id)
+            AlarmScheduler.scheduleAlarm(app, saved)
+        }
+    }
+
+    fun toggleAlarm(alarm: AlarmEntity, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAlarmEnabled(alarm.id, enabled)
+            if (enabled) {
+                AlarmScheduler.scheduleAlarm(app, alarm.copy(enabled = true))
+            } else {
+                AlarmScheduler.cancelAlarm(app, alarm.id)
+            }
+        }
+    }
+
+    fun skipNext(alarm: AlarmEntity) {
+        viewModelScope.launch {
+            val updatedSkip = if (alarm.skipEpochDay != null) {
+                null
+            } else {
+                AlarmScheduleCalculator.getNextOccurrence(alarm, ZonedDateTime.now(), ignoreSkip = true)
+                    ?.toLocalDate()
+                    ?.toEpochDay()
+            }
+            repository.setSkipEpochDay(alarm.id, updatedSkip)
+            AlarmScheduler.scheduleAlarm(app, alarm.copy(skipEpochDay = updatedSkip))
+        }
+    }
+
+    fun duplicateAlarm(alarm: AlarmEntity) {
+        viewModelScope.launch {
+            val copy = alarm.copy(
+                id = 0L,
+                label = if (alarm.label.isBlank()) "Copy" else "${alarm.label} (Copy)",
+                skipEpochDay = null
+            )
+            val id = repository.saveAlarm(copy)
+            if (copy.enabled) {
+                AlarmScheduler.scheduleAlarm(app, copy.copy(id = id))
+            }
+        }
+    }
+
+    fun deleteAlarm(alarm: AlarmEntity) {
+        viewModelScope.launch {
+            AlarmScheduler.cancelAlarm(app, alarm.id)
+            repository.deleteAlarm(alarm)
+        }
+    }
+
+    fun testRing(alarm: AlarmEntity) {
+        val intent = Intent(app, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
+            putExtra(AlarmScheduler.EXTRA_IS_TEST, true)
+        }
+        ContextCompat.startForegroundService(app, intent)
+    }
+
+    fun addQrCode(name: String, payload: String) {
+        viewModelScope.launch {
+            if (name.isBlank() || payload.isBlank()) return@launch
+            repository.saveQrCode(QrCodeEntity(name = name.trim(), payload = payload.trim()))
+        }
+    }
+
+    fun deleteQrCode(code: QrCodeEntity) {
+        viewModelScope.launch {
+            repository.deleteQrCode(code)
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { settingsStore.setThemeMode(mode) }
+    }
+
+    fun setUse24HourFormat(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setUse24HourFormat(enabled) }
+    }
+
+    fun updateMathSettings(mathSettings: GlobalMathSettings) {
+        viewModelScope.launch { settingsStore.updateMathSettings(mathSettings) }
+    }
+
+    fun newAlarmTemplate(): AlarmEntity = AlarmEntity(
+        hour = 7,
+        minute = 0,
+        repeatMode = RepeatMode.DAYS.name,
+        daysOfWeekCsv = "1,2,3,4,5",
+        intervalDays = 2,
+        anchorEpochDay = LocalDate.now().toEpochDay(),
+        assignedCodeId = null
+    )
+}

@@ -1,0 +1,145 @@
+package com.waketfu.alarm
+
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.waketfu.WakeTFUApp
+import com.waketfu.data.AlarmEntity
+import com.waketfu.data.AppSettings
+import com.waketfu.data.QrCodeEntity
+import com.waketfu.data.RepeatMode
+import com.waketfu.data.ThemeMode
+import com.waketfu.ui.screens.RingingScreen
+import com.waketfu.ui.theme.WakeTFUTheme
+import kotlinx.coroutines.launch
+
+class AlarmActivity : ComponentActivity() {
+    private var focusLockActive = false
+    private var isRinging = true
+    private var currentAlarmId = -1L
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableLockScreenFlags()
+
+        val app = application as WakeTFUApp
+        currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
+        val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+
+        setContent {
+            val settings by app.settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
+            var assignedCode by remember { mutableStateOf<QrCodeEntity?>(null) }
+
+            LaunchedEffect(currentAlarmId) {
+                val loaded = app.repository.getAlarm(currentAlarmId)
+                alarm = loaded
+                focusLockActive = loaded?.focusLockEnabled == true
+                assignedCode = loaded?.assignedCodeId?.let { app.repository.getQrCode(it) }
+            }
+
+            WakeTFUTheme(darkTheme = darkTheme) {
+                BackHandler(enabled = true) {
+                    // Prevent accidental back dismissal while ringing
+                }
+                RingingScreen(
+                    alarm = alarm,
+                    assignedCode = assignedCode,
+                    mathSettings = settings.mathSettings,
+                    use24HourFormat = settings.use24HourFormat,
+                    onPauseRinging = { sendServiceAction(AlarmService.ACTION_PAUSE_RINGING) },
+                    onResumeRinging = { sendServiceAction(AlarmService.ACTION_RESUME_RINGING) },
+                    onDismiss = {
+                        completeAlarm(isTest = isTest, alarm = alarm)
+                    },
+                    onSnooze = {
+                        val loaded = alarm
+                        if (loaded != null && loaded.snoozeEnabled) {
+                            AlarmScheduler.scheduleSnooze(this, loaded.id, loaded.snoozeMinutes)
+                            stopServiceAndFinish()
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    // Block hardware volume buttons while an alarm is active
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (isRinging && (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP)) {
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (focusLockActive && isRinging && currentAlarmId > 0L) {
+            val relaunch = Intent(this, AlarmActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
+            }
+            startActivity(relaunch)
+        }
+    }
+
+    private fun sendServiceAction(action: String) {
+        startService(Intent(this, AlarmService::class.java).apply { this.action = action })
+    }
+
+    private fun completeAlarm(isTest: Boolean, alarm: AlarmEntity?) {
+        val app = application as WakeTFUApp
+        lifecycleScope.launch {
+            if (!isTest && alarm != null) {
+                if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
+                    app.repository.setAlarmEnabled(alarm.id, false)
+                    AlarmScheduler.cancelAlarm(this@AlarmActivity, alarm.id)
+                } else {
+                    app.repository.setSkipEpochDay(alarm.id, null)
+                    AlarmScheduler.scheduleAlarm(this@AlarmActivity, alarm.copy(skipEpochDay = null))
+                }
+            }
+            stopServiceAndFinish()
+        }
+    }
+
+    private fun stopServiceAndFinish() {
+        isRinging = false
+        sendServiceAction(AlarmService.ACTION_STOP_RINGING)
+        finish()
+    }
+
+    private fun enableLockScreenFlags() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            )
+        }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+}
