@@ -8,11 +8,13 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.FlashOff
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -54,6 +58,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -127,6 +139,9 @@ fun RingingScreen(
     var phase by remember { mutableStateOf(RingPhase.RINGING) }
     var pausedSecondsLeft by remember { mutableIntStateOf(60) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
+    var scanMatched by remember { mutableStateOf(false) }
+    var torchEnabled by remember { mutableStateOf(false) }
+    var hasFlashUnit by remember { mutableStateOf(false) }
 
     // Fresh random safe perimeter alignment chosen once per ringing session
     val iconAlignment = remember(alarm?.id) {
@@ -141,18 +156,33 @@ fun RingingScreen(
     var answerInput by remember { mutableStateOf("") }
     var mathError by remember { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(scanMatched) {
+        if (scanMatched) {
+            torchEnabled = false
+            delay(320L)
+            onDismiss()
+        }
+    }
+
     // 1-minute pause countdown when user taps Stop or Emergency Exit
     LaunchedEffect(phase) {
-        if (phase == RingPhase.RINGING) return@LaunchedEffect
+        if (phase == RingPhase.RINGING) {
+            scanMatched = false
+            torchEnabled = false
+            return@LaunchedEffect
+        }
         pausedSecondsLeft = 60
         if (phase == RingPhase.SCANNING && !hasCameraPermission) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
         while (pausedSecondsLeft > 0) {
             delay(1_000L)
+            if (scanMatched) return@LaunchedEffect
             pausedSecondsLeft -= 1
         }
+        if (scanMatched) return@LaunchedEffect
         // Grace period expired — resume ringing at max volume
+        torchEnabled = false
         phase = RingPhase.RINGING
         onResumeRinging()
     }
@@ -161,6 +191,16 @@ fun RingingScreen(
         targetValue = (pausedSecondsLeft / 60f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 900),
         label = "pause_progress"
+    )
+    val scannerOverlayTint by animateColorAsState(
+        targetValue = if (scanMatched) Color(0x6616A34A) else Color(0x66DC2626),
+        animationSpec = tween(durationMillis = 250),
+        label = "scanner_tint"
+    )
+    val scannerBorderColor by animateColorAsState(
+        targetValue = if (scanMatched) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f),
+        animationSpec = tween(durationMillis = 250),
+        label = "scanner_border"
     )
 
     Surface(
@@ -181,7 +221,7 @@ fun RingingScreen(
                             .navigationBarsPadding()
                             .padding(24.dp)
                     ) {
-                        // Subtle 40dp emergency exit icon shown instantly at a random safe position
+                        // Subtle 60dp emergency exit icon shown instantly at a random safe position
                         if (exitMode != EmergencyExitMode.NONE) {
                             IconButton(
                                 onClick = {
@@ -193,14 +233,14 @@ fun RingingScreen(
                                 },
                                 modifier = Modifier
                                     .align(iconAlignment)
-                                    .size(40.dp)
+                                    .size(60.dp)
                                     .clip(CircleShape)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Calculate,
                                     contentDescription = "Emergency math exit",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(18.dp)
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -255,6 +295,8 @@ fun RingingScreen(
                                 Button(
                                     onClick = {
                                         scanMessage = null
+                                        scanMatched = false
+                                        torchEnabled = false
                                         onPauseRinging()
                                         phase = RingPhase.SCANNING
                                     },
@@ -281,110 +323,212 @@ fun RingingScreen(
                 }
 
                 RingPhase.SCANNING -> {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
+                            .background(Color.Black)
                     ) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            color = MaterialTheme.colorScheme.tertiary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth().height(5.dp)
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(onClick = {
-                                phase = RingPhase.RINGING
-                                onResumeRinging()
-                            }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Resume ringing")
-                            }
-                            Text(
-                                text = "Paused · resumes in ${formatTimer(pausedSecondsLeft)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text(
-                                text = if (assignedCode == null) {
-                                    "Scan any valid QR code to stop"
-                                } else {
-                                    "Scan \"${assignedCode.name}\" to stop"
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(320.dp)
-                                    .clip(RoundedCornerShape(28.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (hasCameraPermission) {
-                                    QrScannerView(
-                                        modifier = Modifier.fillMaxSize(),
-                                        onQrDetected = { raw ->
-                                            if (MathEquationGenerator.matchesAlarmQr(assignedCode?.payload, raw)) {
-                                                onDismiss()
-                                            } else {
-                                                scanMessage = "Wrong QR code. Scan \"${assignedCode?.name}\"."
-                                            }
+                        if (hasCameraPermission) {
+                            QrScannerView(
+                                modifier = Modifier.fillMaxSize(),
+                                torchEnabled = torchEnabled,
+                                onHasFlashUnit = { hasFlashUnit = it },
+                                onQrDetected = { raw ->
+                                    if (!scanMatched) {
+                                        if (MathEquationGenerator.matchesAlarmQr(assignedCode?.payload, raw)) {
+                                            scanMessage = null
+                                            scanMatched = true
+                                        } else {
+                                            scanMessage = "Wrong QR code. Scan \"${assignedCode?.name}\"."
                                         }
+                                    }
+                                }
+                            )
+
+                            // Full-screen translucent red overlay (animates to green on match) with clear center cutout
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            ) {
+                                drawRect(color = scannerOverlayTint)
+                                val cutoutSize = minOf(size.width, size.height) * 0.68f
+                                val left = (size.width - cutoutSize) / 2f
+                                val top = (size.height - cutoutSize) / 2f
+                                val corner = CornerRadius(28.dp.toPx(), 28.dp.toPx())
+                                drawRoundRect(
+                                    color = Color.Transparent,
+                                    topLeft = Offset(left, top),
+                                    size = Size(cutoutSize, cutoutSize),
+                                    cornerRadius = corner,
+                                    blendMode = BlendMode.Clear
+                                )
+                                drawRoundRect(
+                                    color = scannerBorderColor,
+                                    topLeft = Offset(left, top),
+                                    size = Size(cutoutSize, cutoutSize),
+                                    cornerRadius = corner,
+                                    style = Stroke(width = 3.dp.toPx())
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(28.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+                                modifier = Modifier
+                                    .align(Alignment.Center)
+                                    .padding(24.dp)
+                                    .fillMaxWidth()
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(24.dp)
+                                ) {
+                                    Text(
+                                        "Camera permission needed",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center
                                     )
-                                } else {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(16.dp)
-                                    ) {
-                                        Text(
-                                            "Camera permission is required to scan QR codes (if set to \"Only this time\", allow it again to scan).",
-                                            textAlign = TextAlign.Center,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                                                Text("Allow camera")
-                                            }
-                                            OutlinedButton(onClick = {
-                                                onOpeningSystemSettings()
-                                                context.startActivity(
-                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                        data = Uri.fromParts("package", context.packageName, null)
-                                                    }
-                                                )
-                                            }) {
-                                                Text("App info")
-                                            }
+                                    Text(
+                                        "Camera permission is required to scan QR codes (if set to \"Only this time\", allow it again to scan).",
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
+                                            Text("Allow camera")
+                                        }
+                                        OutlinedButton(onClick = {
+                                            onOpeningSystemSettings()
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                    data = Uri.fromParts("package", context.packageName, null)
+                                                }
+                                            )
+                                        }) {
+                                            Text("App info")
                                         }
                                     }
                                 }
                             }
+                        }
+
+                        // Floating top controls: pause progress bar, Back button, timer pill, flash toggle
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                        ) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                color = if (scanMatched) Color(0xFF4ADE80) else MaterialTheme.colorScheme.tertiary,
+                                trackColor = Color.White.copy(alpha = 0.25f),
+                                modifier = Modifier.fillMaxWidth().height(5.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        torchEnabled = false
+                                        scanMatched = false
+                                        phase = RingPhase.RINGING
+                                        onResumeRinging()
+                                    },
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.45f))
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Resume ringing",
+                                        tint = Color.White
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.Black.copy(alpha = 0.48f)
+                                ) {
+                                    Text(
+                                        text = "Paused · ${formatTimer(pausedSecondsLeft)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    )
+                                }
+
+                                if (hasCameraPermission && hasFlashUnit) {
+                                    IconButton(
+                                        onClick = { torchEnabled = !torchEnabled },
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (torchEnabled) Color.White else Color.Black.copy(alpha = 0.45f)
+                                            )
+                                    ) {
+                                        Icon(
+                                            imageVector = if (torchEnabled) Icons.Default.FlashOn else Icons.Default.FlashOff,
+                                            contentDescription = if (torchEnabled) "Turn flash off" else "Turn flash on",
+                                            tint = if (torchEnabled) Color.Black else Color.White
+                                        )
+                                    }
+                                } else {
+                                    Spacer(Modifier.size(44.dp))
+                                }
+                            }
+                        }
+
+                        // Floating bottom status / prompt pill
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .navigationBarsPadding()
+                                .padding(horizontal = 24.dp, vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             scanMessage?.let { message ->
-                                Spacer(Modifier.height(12.dp))
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer
+                                ) {
+                                    Text(
+                                        text = message,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (scanMatched) Color(0xCC16A34A) else Color.Black.copy(alpha = 0.55f)
+                            ) {
                                 Text(
-                                    text = message,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall
+                                    text = when {
+                                        scanMatched -> "QR matched! Stopping alarm..."
+                                        assignedCode == null -> "Scan any valid QR code to stop"
+                                        else -> "Scan \"${assignedCode.name}\" to stop"
+                                    },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                                 )
                             }
                         }

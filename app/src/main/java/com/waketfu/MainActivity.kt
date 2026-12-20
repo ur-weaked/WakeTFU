@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -137,6 +138,7 @@ private fun WakeTFURoot(vm: MainViewModel) {
     var currentScreen by remember { mutableStateOf(AppScreen.ALARMS) }
     var menuOpen by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
+    var showAddQrDialog by remember { mutableStateOf(false) }
 
     fun handleBackOrClose() {
         when {
@@ -165,14 +167,13 @@ private fun WakeTFURoot(vm: MainViewModel) {
                         scrolledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                     ),
                     title = {
-                        Text(
-                            text = "WakeTFU!",
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.clickable {
-                                currentScreen = AppScreen.ALARMS
-                                menuOpen = false
-                            }
-                        )
+                        if (currentScreen == AppScreen.ALARMS) {
+                            Text(
+                                text = "WakeTFU!",
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier.clickable { menuOpen = false }
+                            )
+                        }
                     },
                     actions = {
                         IconButton(
@@ -202,20 +203,33 @@ private fun WakeTFURoot(vm: MainViewModel) {
                 )
             },
             floatingActionButton = {
+                val showFab = !menuOpen && (
+                    (currentScreen == AppScreen.ALARMS && editingAlarm == null) ||
+                        (currentScreen == AppScreen.QR_CODES && !showAddQrDialog)
+                    )
                 AnimatedVisibility(
-                    visible = currentScreen == AppScreen.ALARMS && editingAlarm == null && !menuOpen,
+                    visible = showFab,
                     enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)),
                     exit = fadeOut(tween(120)) + scaleOut(tween(120))
                 ) {
                     FloatingActionButton(
-                        onClick = { editingAlarm = vm.newAlarmTemplate() to true },
+                        onClick = {
+                            if (currentScreen == AppScreen.ALARMS) {
+                                editingAlarm = vm.newAlarmTemplate() to true
+                            } else {
+                                showAddQrDialog = true
+                            }
+                        },
                         shape = CircleShape,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                         elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                         modifier = Modifier.navigationBarsPadding()
                     ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add alarm")
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = if (currentScreen == AppScreen.ALARMS) "Add alarm" else "Add QR code"
+                        )
                     }
                 }
             }
@@ -248,6 +262,8 @@ private fun WakeTFURoot(vm: MainViewModel) {
 
                     AppScreen.QR_CODES -> QrCodesScreen(
                         qrCodes = qrCodes,
+                        showAddDialog = showAddQrDialog,
+                        onShowAddDialogChange = { showAddQrDialog = it },
                         onAddQrCode = vm::addQrCode,
                         onDeleteQrCode = vm::deleteQrCode
                     )
@@ -330,10 +346,13 @@ private fun WakeTFURoot(vm: MainViewModel) {
 
                     Spacer(Modifier.weight(1f))
                     Text(
-                        text = "weaked",
+                        text = "• weaked •",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
             }

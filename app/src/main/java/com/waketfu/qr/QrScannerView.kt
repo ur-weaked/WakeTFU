@@ -1,6 +1,7 @@
 package com.waketfu.qr
 
 import android.graphics.ImageFormat
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -9,6 +10,7 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,21 +32,25 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Pure open-source CameraX + ZXing QR scanner.
+ * Pure open-source CameraX + ZXing QR scanner with optional torch control.
  * Processes frames strictly on-device with zero proprietary libraries (F-Droid compatible).
  */
 @Composable
 fun QrScannerView(
     modifier: Modifier = Modifier,
+    torchEnabled: Boolean = false,
+    onHasFlashUnit: (Boolean) -> Unit = {},
     onQrDetected: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestOnQrDetected by rememberUpdatedState(onQrDetected)
+    val latestOnHasFlashUnit by rememberUpdatedState(onHasFlashUnit)
     val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
     val disposed = remember { AtomicBoolean(false) }
     var cameraProvider by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var boundCamera by remember { mutableStateOf<Camera?>(null) }
 
     val reader = remember {
         MultiFormatReader().apply {
@@ -57,10 +63,20 @@ fun QrScannerView(
         }
     }
 
+    LaunchedEffect(boundCamera, torchEnabled) {
+        val cam = boundCamera ?: return@LaunchedEffect
+        if (cam.cameraInfo.hasFlashUnit()) {
+            runCatching { cam.cameraControl.enableTorch(torchEnabled) }
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             disposed.set(true)
-            runCatching { cameraProvider?.unbindAll() }
+            runCatching {
+                boundCamera?.cameraControl?.enableTorch(false)
+                cameraProvider?.unbindAll()
+            }
             cameraExecutor.shutdown()
         }
     }
@@ -68,7 +84,9 @@ fun QrScannerView(
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
-            val previewView = PreviewView(ctx)
+            val previewView = PreviewView(ctx).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+            }
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
                 if (disposed.get()) return@addListener
@@ -102,12 +120,14 @@ fun QrScannerView(
 
                 runCatching {
                     provider.unbindAll()
-                    provider.bindToLifecycle(
+                    val cam = provider.bindToLifecycle(
                         lifecycleOwner,
                         CameraSelector.DEFAULT_BACK_CAMERA,
                         preview,
                         analysis
                     )
+                    boundCamera = cam
+                    latestOnHasFlashUnit(cam.cameraInfo.hasFlashUnit())
                 }
             }, mainExecutor)
             previewView
