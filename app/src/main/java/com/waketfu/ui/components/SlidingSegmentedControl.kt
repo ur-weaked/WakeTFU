@@ -40,8 +40,8 @@ fun <T> SlidingSegmentedControl(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    indicatorColor: (T) -> Color = { MaterialTheme.colorScheme.primary },
-    activeContentColor: (T) -> Color = { MaterialTheme.colorScheme.onPrimary }
+    indicatorColor: @Composable (T) -> Color = { MaterialTheme.colorScheme.primary },
+    activeContentColor: @Composable (T) -> Color = { MaterialTheme.colorScheme.onPrimary }
 ) {
     val selectedIndex = items.indexOf(selectedItem).coerceAtLeast(0)
     val animatedIndicatorBg by animateColorAsState(

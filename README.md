@@ -70,6 +70,7 @@ Already included in this repo:
 - Pure open-source QR scanning (powered by ZXing — no proprietary Google libraries)
 - `LICENSE` file (MIT)
 - `dependenciesInfo` disabled in Gradle for clean, reproducible builds
-- Store metadata in `fastlane/metadata/android/en-US/`
+- Store metadata & temporary `512×512` `icon.png` in `fastlane/metadata/android/en-US/`
+- Adaptive & monochrome launcher icons in `res/drawable/` and `res/mipmap-anydpi-v26/`
 
-Before submitting to F-Droid, add a `512×512` `icon.png` (and optional phone screenshots) under `fastlane/metadata/android/en-US/images/`, create a signed Git tag (e.g. `v0.0.4`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
+Before submitting to F-Droid, swap in your final icon if desired, add phone screenshots under `fastlane/metadata/android/en-US/images/phoneScreenshots/`, create a signed Git tag (e.g. `v0.0.4`), and follow the [F-Droid inclusion guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/).

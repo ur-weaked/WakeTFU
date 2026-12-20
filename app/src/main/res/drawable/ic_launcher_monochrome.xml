@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Alarm bells -->
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M31,37A11,11 0 0,1 42,27" />
+    <path
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:pathData="M77,37A11,11 0 0,0 66,27" />
+
+    <!-- Outer clock ring with exclamation mark cut out via evenOdd fill -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M54,32A24,24 0 1,1 53.99,32Z M54,41C56.76,41 59,43.24 59,46L57.8,59C57.62,61.0 55.98,62.5 54,62.5C52.02,62.5 50.38,61.0 50.2,59L49,46C49,43.24 51.24,41 54,41Z M54,66.2A4.3,4.3 0 1,1 53.99,66.2Z" />
+</vector>
