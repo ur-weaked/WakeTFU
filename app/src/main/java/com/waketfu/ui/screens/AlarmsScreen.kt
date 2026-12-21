@@ -49,6 +49,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -102,6 +104,16 @@ fun AlarmsScreen(
     var menuAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var lockedAction by remember { mutableStateOf<PendingLockedAction?>(null) }
+
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val activeCardColor = if (isDark) Color(0xFF1A263D) else Color(0xFFDFE8FF)
+    val inactiveCardColor = if (isDark) Color(0xFF101622) else Color(0xFFEEF3F9)
+    val sheetBgColor = if (isDark) Color(0xFF111722) else Color(0xFFF2F5FB)
+    val sheetRowColor = if (isDark) Color(0xFF1C2434) else Color(0xFFFFFFFF)
+    val sheetPillBg = if (isDark) Color(0xFF1B3A7C) else Color(0xFFD8E4FF)
+    val sheetPillText = if (isDark) Color(0xFFDCE6FF) else Color(0xFF0A245C)
+    val sheetBadgeBg = if (isDark) Color(0xFF1B3A7C) else Color(0xFFDCE6FF)
+    val sheetBadgeIcon = if (isDark) Color(0xFFDCE6FF) else Color(0xFF2452B3)
 
     val nextEntry = remember(alarms, now) {
         AlarmScheduleCalculator.getNextAlarmAcrossAll(alarms, now)
@@ -279,8 +291,12 @@ fun AlarmsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = if (alarms.isEmpty()) "0 alarms" else "Hold for options · ${alarms.size}",
-                    style = MaterialTheme.typography.labelSmall,
+                    text = if (alarms.isEmpty()) {
+                        "0 alarms"
+                    } else {
+                        "• ${alarms.count { it.enabled }}/${alarms.size} active"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -318,11 +334,7 @@ fun AlarmsScreen(
 
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = if (alarm.enabled) {
-                    MaterialTheme.colorScheme.surfaceContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
+                color = if (alarm.enabled) activeCardColor else inactiveCardColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem()
@@ -454,7 +466,7 @@ fun AlarmsScreen(
             },
             sheetState = sheetState,
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = sheetBgColor,
             dragHandle = { BottomSheetDefaults.DragHandle() }
         ) {
             Column(
@@ -470,7 +482,7 @@ fun AlarmsScreen(
                     color = if (confirmingDelete) {
                         MaterialTheme.colorScheme.errorContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        sheetPillBg
                     }
                 ) {
                     Text(
@@ -480,7 +492,7 @@ fun AlarmsScreen(
                         color = if (confirmingDelete) {
                             MaterialTheme.colorScheme.onErrorContainer
                         } else {
-                            MaterialTheme.colorScheme.onSurface
+                            sheetPillText
                         },
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -503,7 +515,7 @@ fun AlarmsScreen(
                                 val rowShape = groupedItemShape(idx++, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
                                 Surface(
                                     shape = rowShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    color = sheetRowColor,
                                     onClick = {
                                         menuAlarm = null
                                         confirmingDelete = false
@@ -522,8 +534,8 @@ fun AlarmsScreen(
                                     ) {
                                         LeadingCircleBadge(
                                             icon = Icons.Default.SkipNext,
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            containerColor = sheetBadgeBg,
+                                            contentColor = sheetBadgeIcon,
                                             size = 38.dp,
                                             iconSize = 18.dp
                                         )
@@ -539,7 +551,7 @@ fun AlarmsScreen(
                             val copyShape = groupedItemShape(idx++, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
                             Surface(
                                 shape = copyShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                color = sheetRowColor,
                                 onClick = {
                                     menuAlarm = null
                                     confirmingDelete = false
@@ -556,8 +568,8 @@ fun AlarmsScreen(
                                 ) {
                                     LeadingCircleBadge(
                                         icon = Icons.Default.ContentCopy,
-                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        containerColor = sheetBadgeBg,
+                                        contentColor = sheetBadgeIcon,
                                         size = 38.dp,
                                         iconSize = 18.dp
                                     )
@@ -572,7 +584,7 @@ fun AlarmsScreen(
                             val deleteShape = groupedItemShape(idx, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
                             Surface(
                                 shape = deleteShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                color = sheetRowColor,
                                 onClick = { confirmingDelete = true },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -603,7 +615,7 @@ fun AlarmsScreen(
                         // Inline delete confirmation inside the bottom sheet (no Undo snackbar)
                         Surface(
                             shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            color = sheetRowColor,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(

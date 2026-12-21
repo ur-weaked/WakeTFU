@@ -49,7 +49,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 
 ## Compatibility & License
 
-- **Current version:** `0.3.1-pre` (pre-release)
+- **Current version:** `0.3.2-pre` (pre-release)
 - **Requires:** Android 8.0 or newer
 - **Package ID:** `com.waketfu`
 - **License:** [MIT](LICENSE)

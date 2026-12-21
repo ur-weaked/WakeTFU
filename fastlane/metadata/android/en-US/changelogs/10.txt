@@ -1,0 +1,4 @@
+- Stronger light-mode contrast for the Next alarm card, active alarms, and side menu highlight on a cleaner drawer background.
+- Improved long-press bottom sheet with clearer row cards, a sharper header pill, and matching cobalt icon circles for Skip and Copy (Delete stays red).
+- Replaced "Hold for options" with a "• #/# active" counter beside Your alarms.
+- Two-tap X/Back on tabs: first opens the menu highlighting the current tab, second returns to Alarms (outside tap stays on the tab).

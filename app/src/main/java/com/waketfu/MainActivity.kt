@@ -143,6 +143,10 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
 
     fun handleBackOrClose() {
         when {
+            menuOpen && currentScreen != AppScreen.ALARMS -> {
+                currentScreen = AppScreen.ALARMS
+                menuOpen = false
+            }
             menuOpen -> menuOpen = false
             currentScreen != AppScreen.ALARMS -> menuOpen = true
         }
@@ -173,7 +177,7 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                         }
                     },
                     actions = {
-                        IconButton(onClick = { menuOpen = !menuOpen }) {
+                        IconButton(onClick = { if (menuOpen) handleBackOrClose() else menuOpen = true }) {
                             AnimatedContent(
                                 targetState = menuOpen || currentScreen != AppScreen.ALARMS,
                                 transitionSpec = {
@@ -296,8 +300,8 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                     .fillMaxHeight()
                     .width(280.dp),
                 shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 6.dp
+                color = if (darkTheme) MaterialTheme.colorScheme.surface else Color(0xFFF7F9FD),
+                tonalElevation = 0.dp
             ) {
                 Column(
                     modifier = Modifier

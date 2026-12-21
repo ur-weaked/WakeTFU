@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2-pre (versionCode 10)
+
+### Changed
+- **Clearer light-mode contrast:** Gave the **Next alarm** card and active side menu highlight a richer cobalt tint on a cleaner drawer background, softened active alarm cards slightly lighter to sit cleanly between **Next alarm** and inactive cards, and gave dark-mode active cards a subtle cobalt lift.
+- **Improved long-press bottom sheet:** Crisp contrasting action rows, a clearer time pill header, and matching cobalt icon circles for **Skip next alarm** and **Copy alarm** while keeping **Delete alarm** red.
+- **Active alarm counter:** Replaced **Hold for options** next to **Your alarms** with a quick `• #/# active` count.
+- **Two-tap Back and X navigation:** On **QR Codes** or **Settings**, the first tap on **X** or Back opens the side menu over that tab with its title highlighted. A second tap on **X** or Back returns to **Alarms** with the menu closed, while tapping the dimmed area closes the menu and stays on your tab.
+
 ## 0.3.1-pre (versionCode 9)
 
 ### Improved
