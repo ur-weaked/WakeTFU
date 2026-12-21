@@ -256,8 +256,7 @@ private fun WakeTFURoot(vm: MainViewModel) {
                         onToggleAlarm = vm::toggleAlarm,
                         onSkipNext = vm::skipNext,
                         onDuplicateAlarm = vm::duplicateAlarm,
-                        onDeleteAlarm = vm::deleteAlarm,
-                        onTestRing = vm::testRing
+                        onDeleteAlarm = vm::deleteAlarm
                     )
 
                     AppScreen.QR_CODES -> QrCodesScreen(
@@ -270,10 +269,12 @@ private fun WakeTFURoot(vm: MainViewModel) {
 
                     AppScreen.SETTINGS -> SettingsScreen(
                         settings = settings,
+                        alarms = alarms,
                         onThemeModeChange = vm::setThemeMode,
                         onUse24HourChange = vm::setUse24HourFormat,
                         onFocusLockChange = vm::setFocusLockEnabled,
-                        onMathSettingsChange = vm::updateMathSettings
+                        onMathSettingsChange = vm::updateMathSettings,
+                        onTestRing = vm::testRing
                     )
                 }
             }

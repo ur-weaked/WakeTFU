@@ -120,6 +120,14 @@ class AlarmActivity : ComponentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
+        currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
+        isRinging = true
+    }
+
     override fun onResume() {
         super.onResume()
         leavingForSystemPrompt = false
@@ -168,9 +176,18 @@ class AlarmActivity : ComponentActivity() {
     }
 
     private fun completeAlarm(isTest: Boolean, alarm: AlarmEntity?) {
+        // Immediately kill playback & mark inactive before any async DB work so the pause timer cannot race.
+        isRinging = false
+        sendServiceAction(AlarmService.ACTION_STOP_RINGING)
+
+        if (isTest || alarm == null) {
+            finish()
+            return
+        }
+
         val app = application as WakeTFUApp
         lifecycleScope.launch {
-            if (!isTest && alarm != null) {
+            try {
                 if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
                     app.repository.setAlarmEnabled(alarm.id, false)
                     AlarmScheduler.cancelAlarm(this@AlarmActivity, alarm.id)
@@ -178,8 +195,9 @@ class AlarmActivity : ComponentActivity() {
                     app.repository.setSkipEpochDay(alarm.id, null)
                     AlarmScheduler.scheduleAlarm(this@AlarmActivity, alarm.copy(skipEpochDay = null))
                 }
+            } finally {
+                finish()
             }
-            stopServiceAndFinish()
         }
     }
 

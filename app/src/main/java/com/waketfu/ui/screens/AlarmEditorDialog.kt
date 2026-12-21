@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,10 +28,13 @@ import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -47,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,7 +77,12 @@ import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.domain.MathEquationGenerator
 import com.waketfu.ui.components.ClockWheelPicker
 import com.waketfu.ui.components.SlidingSegmentedControl
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 private val DAY_LABELS = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "Su")
 
@@ -93,12 +103,32 @@ fun AlarmEditorDialog(
     var repeatMode by remember { mutableStateOf(initialAlarm.repeatModeEnum()) }
     var selectedDays by remember { mutableStateOf(initialAlarm.daysList().toSet()) }
     var intervalDays by remember { mutableIntStateOf(initialAlarm.intervalDays.coerceIn(2, 365)) }
+    var anchorEpochDay by remember { mutableStateOf(initialAlarm.anchorEpochDay) }
+    var showStartDatePicker by remember { mutableStateOf(false) }
     var assignedCodeId by remember { mutableStateOf(initialAlarm.assignedCodeId) }
     var emergencyExitMode by remember { mutableStateOf(initialAlarm.emergencyExitEnum()) }
     var snoozeEnabled by remember { mutableStateOf(initialAlarm.snoozeEnabled) }
     var vibrate by remember { mutableStateOf(initialAlarm.vibrate) }
     var qrExpanded by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+
+    val anchorLabel = remember(anchorEpochDay) {
+        val date = LocalDate.ofEpochDay(anchorEpochDay)
+        val today = LocalDate.now()
+        val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        when (date) {
+            today -> "Today (${date.format(fmt)})"
+            today.plusDays(1) -> "Tomorrow (${date.format(fmt)})"
+            today.minusDays(1) -> "Yesterday (${date.format(fmt)})"
+            else -> {
+                if (date.year != today.year) {
+                    date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+                } else {
+                    date.format(fmt)
+                }
+            }
+        }
+    }
 
     val draft = initialAlarm.copy(
         label = label,
@@ -107,6 +137,7 @@ fun AlarmEditorDialog(
         repeatMode = repeatMode.name,
         daysOfWeekCsv = selectedDays.sorted().joinToString(","),
         intervalDays = intervalDays,
+        anchorEpochDay = anchorEpochDay,
         assignedCodeId = assignedCodeId,
         emergencyExitMode = emergencyExitMode.name,
         snoozeEnabled = snoozeEnabled,
@@ -121,6 +152,7 @@ fun AlarmEditorDialog(
             draft.repeatMode != initialAlarm.repeatMode ||
             draft.daysOfWeekCsv != initialAlarm.daysList().joinToString(",") ||
             draft.intervalDays != initialAlarm.intervalDays.coerceIn(2, 365) ||
+            draft.anchorEpochDay != initialAlarm.anchorEpochDay ||
             draft.assignedCodeId != initialAlarm.assignedCodeId ||
             draft.emergencyExitMode != initialAlarm.emergencyExitMode ||
             draft.snoozeEnabled != initialAlarm.snoozeEnabled ||
@@ -204,11 +236,11 @@ fun AlarmEditorDialog(
                             onSelect = { repeatMode = it }
                         )
 
-                        // Fixed slot height keeps the editor card steady across Once / Days / Every X days
+                        // Generous min-height keeps Once / Days / Every X days + Start date steady without clipping
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(72.dp),
+                                .heightIn(min = 104.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             AnimatedContent(
@@ -288,7 +320,15 @@ fun AlarmEditorDialog(
                                     }
 
                                     RepeatMode.INTERVAL -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        val anchorDate = LocalDate.ofEpochDay(anchorEpochDay)
+                                        val today = LocalDate.now()
+                                        val anchorLabel = when (anchorDate) {
+                                            today -> "Today"
+                                            today.minusDays(1) -> "Yesterday"
+                                            today.plusDays(1) -> "Tomorrow"
+                                            else -> anchorDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -303,6 +343,29 @@ fun AlarmEditorDialog(
                                                 )
                                                 OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(365) }) {
                                                     Text("+")
+                                                }
+                                            }
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Start date",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                OutlinedButton(
+                                                    onClick = { showStartDatePicker = true },
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.Default.CalendarMonth,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                    Spacer(Modifier.size(6.dp))
+                                                    Text(anchorLabel, style = MaterialTheme.typography.labelLarge)
                                                 }
                                             }
                                             if (preview.isNotEmpty()) {
@@ -493,5 +556,36 @@ fun AlarmEditorDialog(
                 }
             }
         )
+    }
+
+    if (showStartDatePicker) {
+        val initialUtcMillis = LocalDate.ofEpochDay(anchorEpochDay)
+            .atStartOfDay(ZoneOffset.UTC)
+            .toInstant()
+            .toEpochMilli()
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtcMillis)
+        DatePickerDialog(
+            onDismissRequest = { showStartDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { millis ->
+                        anchorEpochDay = Instant.ofEpochMilli(millis)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate()
+                            .toEpochDay()
+                    }
+                    showStartDatePicker = false
+                }) {
+                    Text("Set date")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStartDatePicker = false }) {
+                    Text("Cancel")
+                }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
     }
 }

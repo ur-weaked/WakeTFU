@@ -7,9 +7,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,15 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -73,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.waketfu.data.QrCodeEntity
 import com.waketfu.qr.QrGenerator
 import com.waketfu.qr.QrScannerView
+import com.waketfu.ui.components.CornerBracketScannerOverlay
 import com.waketfu.ui.components.SlidingSegmentedControl
 import java.util.UUID
 
@@ -221,16 +212,6 @@ fun QrCodesScreen(
         ) { granted -> hasCameraPermission = granted }
 
         val scanCaptured = scannedPayload.isNotBlank()
-        val overlayTint by animateColorAsState(
-            targetValue = if (scanCaptured) Color(0x6616A34A) else Color(0x66DC2626),
-            animationSpec = tween(durationMillis = 240),
-            label = "add_qr_tint"
-        )
-        val borderColor by animateColorAsState(
-            targetValue = if (scanCaptured) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f),
-            animationSpec = tween(durationMillis = 240),
-            label = "add_qr_border"
-        )
         val activePayload = if (mode == QrAddMode.SCAN) scannedPayload else generatedPayload
 
         AlertDialog(
@@ -273,31 +254,12 @@ fun QrCodesScreen(
                                     }
                                 )
 
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                                ) {
-                                    drawRect(color = overlayTint)
-                                    val cutout = minOf(size.width, size.height) * 0.68f
-                                    val left = (size.width - cutout) / 2f
-                                    val top = (size.height - cutout) / 2f
-                                    val corner = CornerRadius(18.dp.toPx(), 18.dp.toPx())
-                                    drawRoundRect(
-                                        color = Color.Transparent,
-                                        topLeft = Offset(left, top),
-                                        size = Size(cutout, cutout),
-                                        cornerRadius = corner,
-                                        blendMode = BlendMode.Clear
-                                    )
-                                    drawRoundRect(
-                                        color = borderColor,
-                                        topLeft = Offset(left, top),
-                                        size = Size(cutout, cutout),
-                                        cornerRadius = corner,
-                                        style = Stroke(width = 2.5.dp.toPx())
-                                    )
-                                }
+                                CornerBracketScannerOverlay(
+                                    matched = scanCaptured,
+                                    cornerRadiusDp = 18.dp,
+                                    bracketLengthDp = 26.dp,
+                                    strokeWidthDp = 3.5.dp
+                                )
 
                                 if (hasFlashUnit && !scanCaptured) {
                                     IconButton(

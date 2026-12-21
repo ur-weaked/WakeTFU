@@ -8,13 +8,11 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,14 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +73,7 @@ import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.QrCodeEntity
 import com.waketfu.domain.MathEquationGenerator
 import com.waketfu.qr.QrScannerView
+import com.waketfu.ui.components.CornerBracketScannerOverlay
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -145,6 +137,7 @@ fun RingingScreen(
     var pausedSecondsLeft by remember { mutableIntStateOf(60) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var scanMatched by remember { mutableStateOf(false) }
+    var isDismissing by remember { mutableStateOf(false) }
     var torchEnabled by remember { mutableStateOf(false) }
     var hasFlashUnit by remember { mutableStateOf(false) }
     var permissionAutoRequested by remember { mutableStateOf(false) }
@@ -163,7 +156,8 @@ fun RingingScreen(
     var mathError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(scanMatched) {
-        if (scanMatched) {
+        if (scanMatched && !isDismissing) {
+            isDismissing = true
             torchEnabled = false
             delay(320L)
             onDismiss()
@@ -187,10 +181,10 @@ fun RingingScreen(
         }
         while (pausedSecondsLeft > 0) {
             delay(1_000L)
-            if (scanMatched) return@LaunchedEffect
+            if (scanMatched || isDismissing) return@LaunchedEffect
             pausedSecondsLeft -= 1
         }
-        if (scanMatched) return@LaunchedEffect
+        if (scanMatched || isDismissing) return@LaunchedEffect
         // Grace period expired — resume ringing at max volume
         torchEnabled = false
         phase = RingPhase.RINGING
@@ -201,16 +195,6 @@ fun RingingScreen(
         targetValue = (pausedSecondsLeft / 60f).coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 900),
         label = "pause_progress"
-    )
-    val scannerOverlayTint by animateColorAsState(
-        targetValue = if (scanMatched) Color(0x6616A34A) else Color(0x66DC2626),
-        animationSpec = tween(durationMillis = 250),
-        label = "scanner_tint"
-    )
-    val scannerBorderColor by animateColorAsState(
-        targetValue = if (scanMatched) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f),
-        animationSpec = tween(durationMillis = 250),
-        label = "scanner_border"
     )
 
     Surface(
@@ -355,32 +339,13 @@ fun RingingScreen(
                                 }
                             )
 
-                            // Full-screen translucent red overlay (animates to green on match) with clear center cutout
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                            ) {
-                                drawRect(color = scannerOverlayTint)
-                                val cutoutSize = minOf(size.width, size.height) * 0.68f
-                                val left = (size.width - cutoutSize) / 2f
-                                val top = (size.height - cutoutSize) / 2f
-                                val corner = CornerRadius(28.dp.toPx(), 28.dp.toPx())
-                                drawRoundRect(
-                                    color = Color.Transparent,
-                                    topLeft = Offset(left, top),
-                                    size = Size(cutoutSize, cutoutSize),
-                                    cornerRadius = corner,
-                                    blendMode = BlendMode.Clear
-                                )
-                                drawRoundRect(
-                                    color = scannerBorderColor,
-                                    topLeft = Offset(left, top),
-                                    size = Size(cutoutSize, cutoutSize),
-                                    cornerRadius = corner,
-                                    style = Stroke(width = 3.dp.toPx())
-                                )
-                            }
+                            // Lighter translucent red overlay (turns green on match) with 4 solid corner brackets
+                            CornerBracketScannerOverlay(
+                                matched = scanMatched,
+                                cornerRadiusDp = 28.dp,
+                                bracketLengthDp = 34.dp,
+                                strokeWidthDp = 4.dp
+                            )
                         } else {
                             Surface(
                                 shape = RoundedCornerShape(28.dp),
@@ -631,11 +596,14 @@ fun RingingScreen(
 
                                 Button(
                                     modifier = Modifier.fillMaxWidth().height(52.dp),
+                                    enabled = !isDismissing,
                                     onClick = {
+                                        if (isDismissing) return@Button
                                         val parsed = answerInput.trim().replace('−', '-').toIntOrNull()
                                         if (parsed == current.answer) {
                                             answerInput = ""
                                             if (equationIndex + 1 >= equations.size) {
+                                                isDismissing = true
                                                 onDismiss()
                                             } else {
                                                 equationIndex += 1

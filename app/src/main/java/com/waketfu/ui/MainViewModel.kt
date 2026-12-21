@@ -107,6 +107,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             action = AlarmService.ACTION_START_RINGING
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, true)
+            putExtra(AlarmScheduler.EXTRA_LABEL, alarm.label.ifBlank { "WakeTFU!" })
+            putExtra(AlarmScheduler.EXTRA_HOUR, alarm.hour)
+            putExtra(AlarmScheduler.EXTRA_MINUTE, alarm.minute)
+            putExtra(AlarmScheduler.EXTRA_VIBRATE, alarm.vibrate)
         }
         ContextCompat.startForegroundService(app, intent)
     }

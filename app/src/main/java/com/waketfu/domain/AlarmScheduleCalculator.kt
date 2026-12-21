@@ -118,6 +118,17 @@ object AlarmScheduleCalculator {
         }
     }
 
+    fun isWithinLockWindow(
+        alarm: AlarmEntity,
+        now: ZonedDateTime,
+        windowMinutes: Long = 60L
+    ): Boolean {
+        if (!alarm.enabled) return false
+        val next = getNextOccurrence(alarm, now) ?: return false
+        val diffMillis = next.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()
+        return diffMillis in 0L..(windowMinutes * 60_000L)
+    }
+
     fun formatScheduleSummary(alarm: AlarmEntity): String =
         when (alarm.repeatModeEnum()) {
             RepeatMode.ONCE -> "Once"

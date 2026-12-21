@@ -8,12 +8,23 @@ import android.os.Build
 import com.waketfu.MainActivity
 import com.waketfu.data.AlarmEntity
 import com.waketfu.domain.AlarmScheduleCalculator
+import java.time.Instant
+import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 object AlarmScheduler {
     const val EXTRA_ALARM_ID = "extra_alarm_id"
     const val EXTRA_IS_SNOOZE = "extra_is_snooze"
     const val EXTRA_IS_TEST = "extra_is_test"
+    const val EXTRA_LABEL = "extra_label"
+    const val EXTRA_HOUR = "extra_hour"
+    const val EXTRA_MINUTE = "extra_minute"
+    const val EXTRA_VIBRATE = "extra_vibrate"
+    const val EXTRA_SCHEDULED_AT_MILLIS = "extra_scheduled_at_millis"
+
+    private val shortFmt = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
 
     fun scheduleAlarm(context: Context, alarm: AlarmEntity, now: ZonedDateTime = ZonedDateTime.now()): Long? {
         if (!alarm.enabled || alarm.id <= 0L) {
@@ -25,13 +36,45 @@ object AlarmScheduler {
             return null
         }
         val triggerMillis = next.toInstant().toEpochMilli()
-        setExactAlarm(context, alarm.id, triggerMillis, isSnooze = false)
+        val label = alarm.label.ifBlank { "WakeTFU!" }
+        val exactUsed = setExactAlarm(
+            context = context,
+            alarmId = alarm.id,
+            triggerMillis = triggerMillis,
+            isSnooze = false,
+            label = label,
+            hour = alarm.hour,
+            minute = alarm.minute,
+            vibrate = alarm.vibrate
+        )
+        val whenText = shortFmt.format(Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault()))
+        AlarmEventLog.record(
+            context,
+            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock" else "fallback"})"
+        )
         return triggerMillis
     }
 
-    fun scheduleSnooze(context: Context, alarmId: Long, minutes: Int) {
+    fun scheduleSnooze(
+        context: Context,
+        alarmId: Long,
+        minutes: Int,
+        label: String = "WakeTFU!",
+        vibrate: Boolean = true
+    ) {
         val triggerMillis = System.currentTimeMillis() + minutes.coerceAtLeast(1) * 60_000L
-        setExactAlarm(context, alarmId, triggerMillis, isSnooze = true)
+        val target = Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault())
+        setExactAlarm(
+            context = context,
+            alarmId = alarmId,
+            triggerMillis = triggerMillis,
+            isSnooze = true,
+            label = label,
+            hour = target.hour,
+            minute = target.minute,
+            vibrate = vibrate
+        )
+        AlarmEventLog.record(context, "Snoozed #${alarmId} for ${minutes.coerceAtLeast(1)}m")
     }
 
     fun cancelAlarm(context: Context, alarmId: Long) {
@@ -41,9 +84,32 @@ object AlarmScheduler {
         manager.cancel(buildReceiverIntent(context, alarmId, isSnooze = true))
     }
 
-    private fun setExactAlarm(context: Context, alarmId: Long, triggerMillis: Long, isSnooze: Boolean) {
+    fun getNextSystemAlarmMillis(context: Context): Long? = runCatching {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val operation = buildReceiverIntent(context, alarmId, isSnooze)
+        manager.nextAlarmClock?.triggerTime
+    }.getOrNull()
+
+    private fun setExactAlarm(
+        context: Context,
+        alarmId: Long,
+        triggerMillis: Long,
+        isSnooze: Boolean,
+        label: String = "WakeTFU!",
+        hour: Int = 4,
+        minute: Int = 0,
+        vibrate: Boolean = true
+    ): Boolean {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val operation = buildReceiverIntent(
+            context = context,
+            alarmId = alarmId,
+            isSnooze = isSnooze,
+            triggerMillis = triggerMillis,
+            label = label,
+            hour = hour,
+            minute = minute,
+            vibrate = vibrate
+        )
         val showIntent = PendingIntent.getActivity(
             context,
             (alarmId.toInt() * 10) + 1,
@@ -58,17 +124,34 @@ object AlarmScheduler {
         }
 
         if (canUseExact) {
-            manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showIntent), operation)
-        } else {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+            val ok = runCatching {
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showIntent), operation)
+            }.isSuccess
+            if (ok) return true
         }
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+        return false
     }
 
-    private fun buildReceiverIntent(context: Context, alarmId: Long, isSnooze: Boolean): PendingIntent {
+    private fun buildReceiverIntent(
+        context: Context,
+        alarmId: Long,
+        isSnooze: Boolean,
+        triggerMillis: Long = 0L,
+        label: String = "WakeTFU!",
+        hour: Int = 4,
+        minute: Int = 0,
+        vibrate: Boolean = true
+    ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = if (isSnooze) "com.waketfu.ACTION_SNOOZE_FIRE" else "com.waketfu.ACTION_ALARM_FIRE"
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
+            putExtra(EXTRA_LABEL, label)
+            putExtra(EXTRA_HOUR, hour)
+            putExtra(EXTRA_MINUTE, minute)
+            putExtra(EXTRA_VIBRATE, vibrate)
+            putExtra(EXTRA_SCHEDULED_AT_MILLIS, triggerMillis)
         }
         val requestCode = (alarmId.toInt() * 10) + if (isSnooze) 2 else 0
         return PendingIntent.getBroadcast(

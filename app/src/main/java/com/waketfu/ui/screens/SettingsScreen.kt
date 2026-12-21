@@ -8,12 +8,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,25 +24,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.filled.Alarm
+import androidx.compose.material.icons.filled.BatteryAlert
+import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DoNotDisturbOff
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Switch
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,28 +69,50 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.waketfu.BuildConfig
+import com.waketfu.alarm.AlarmEventLog
+import com.waketfu.alarm.AlarmScheduler
+import com.waketfu.data.AlarmEntity
 import com.waketfu.data.AppSettings
 import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.ThemeMode
+import com.waketfu.ui.components.ExpressiveSwitch
+import com.waketfu.ui.components.LeadingCircleBadge
 import com.waketfu.ui.components.SlidingSegmentedControl
+import com.waketfu.ui.components.groupedItemShape
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private data class PermissionEntry(
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val granted: Boolean,
+    val onClick: () -> Unit
+)
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    alarms: List<AlarmEntity>,
     onThemeModeChange: (ThemeMode) -> Unit,
     onUse24HourChange: (Boolean) -> Unit,
     onFocusLockChange: (Boolean) -> Unit,
-    onMathSettingsChange: (GlobalMathSettings) -> Unit
+    onMathSettingsChange: (GlobalMathSettings) -> Unit,
+    onTestRing: (AlarmEntity) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val math = settings.mathSettings
 
-    var permissionRefreshTick by remember { mutableIntStateOf(0) }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var showEventsDialog by remember { mutableStateOf(false) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                permissionRefreshTick += 1
+                refreshTick += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -87,39 +121,58 @@ fun SettingsScreen(
 
     val cameraLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { permissionRefreshTick += 1 }
+    ) { refreshTick += 1 }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { permissionRefreshTick += 1 }
+    ) { refreshTick += 1 }
 
-    val cameraGranted = remember(context, permissionRefreshTick) {
+    val cameraGranted = remember(context, refreshTick) {
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
             PackageManager.PERMISSION_GRANTED
     }
-    val notificationsGranted = remember(context, permissionRefreshTick) {
+    val notificationsGranted = remember(context, refreshTick) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) true
         else ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
             PackageManager.PERMISSION_GRANTED
     }
-    val exactAlarmsGranted = remember(context, permissionRefreshTick) {
+    val exactAlarmsGranted = remember(context, refreshTick) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) true
         else {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             am.canScheduleExactAlarms()
         }
     }
-    val dndGranted = remember(context, permissionRefreshTick) {
+    val fullScreenGranted = remember(context, refreshTick) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) true
+        else {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.canUseFullScreenIntent()
+        }
+    }
+    val batteryUnrestricted = remember(context, refreshTick) {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+        pm.isIgnoringBatteryOptimizations(context.packageName)
+    }
+    val dndGranted = remember(context, refreshTick) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.isNotificationPolicyAccessGranted
     }
-    val missingRequired = !cameraGranted || !notificationsGranted || !exactAlarmsGranted
+    val nextSystemAlarm = remember(context, refreshTick, alarms) {
+        AlarmScheduler.getNextSystemAlarmMillis(context)
+    }
+    val eventLog = remember(context, refreshTick, showEventsDialog) {
+        AlarmEventLog.readAll(context)
+    }
 
     fun openAppDetails() {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                }
+            )
         }
-        context.startActivity(intent)
     }
 
     fun toggleOp(target: String) {
@@ -135,235 +188,506 @@ fun SettingsScreen(
         }
     }
 
+    val permissions = listOf(
+        PermissionEntry(
+            title = "Camera",
+            subtitle = "Pick \"While using the app\" for instant scans.",
+            icon = Icons.Default.CameraAlt,
+            granted = cameraGranted,
+            onClick = {
+                if (cameraGranted) openAppDetails()
+                else cameraLauncher.launch(Manifest.permission.CAMERA)
+            }
+        ),
+        PermissionEntry(
+            title = "Notifications",
+            subtitle = "Shows ringing alarms over your lock screen.",
+            icon = Icons.Default.Notifications,
+            granted = notificationsGranted,
+            onClick = {
+                if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            }
+                        )
+                    }
+                }
+            }
+        ),
+        PermissionEntry(
+            title = "Exact alarms",
+            subtitle = "Lets alarms ring at the exact time.",
+            icon = Icons.Default.Alarm,
+            granted = exactAlarmsGranted,
+            onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                        )
+                    }
+                } else {
+                    openAppDetails()
+                }
+            }
+        ),
+        PermissionEntry(
+            title = "Full-screen alarms",
+            subtitle = "Opens the alarm screen automatically.",
+            icon = Icons.Default.Fullscreen,
+            granted = fullScreenGranted,
+            onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                        )
+                    }
+                } else {
+                    openAppDetails()
+                }
+            }
+        ),
+        PermissionEntry(
+            title = "Battery & background",
+            subtitle = "Stops your phone from closing WakeTFU!",
+            icon = Icons.Default.BatteryAlert,
+            granted = batteryUnrestricted,
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }.onFailure { openAppDetails() }
+            }
+        ),
+        PermissionEntry(
+            title = "DND volume override",
+            subtitle = if (dndGranted) {
+                "On — full volume even in Do Not Disturb."
+            } else {
+                "Optional — keeps full volume in Do Not Disturb."
+            },
+            icon = Icons.Default.DoNotDisturbOff,
+            granted = dndGranted,
+            onClick = {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                }
+            }
+        )
+    )
+    val grantedCount = permissions.count { it.granted }
+
+    val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
+    val nextAlarmLabel = nextSystemAlarm?.let { millis ->
+        val fmt = DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm", Locale.getDefault())
+        fmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+    } ?: "No alarm registered with Android"
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Permissions notice banner when any required permission is missing
-        AnimatedVisibility(
-            visible = missingRequired,
-            enter = fadeIn(),
-            exit = fadeOut()
-        ) {
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                ),
+        // Group 1: Preferences (segmented M3 Expressive cobalt cards)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Surface(
+                shape = groupedItemShape(0, 3),
+                color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.WarningAmber, contentDescription = null)
-                        Text("Permissions needed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    }
-                    if (!cameraGranted) {
-                        PermissionRow(
-                            title = "Camera (QR scanning)",
-                            detail = "Choose \"While using the app\" for instant morning scans. \"Only this time\" resets in the background and will ask again when you tap Stop.",
-                            actionLabel = "Allow",
-                            onAction = { cameraLauncher.launch(Manifest.permission.CAMERA) },
-                            secondaryLabel = "App info",
-                            onSecondary = ::openAppDetails
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.Palette,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
+                        Column {
+                            Text("Theme mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Cobalt blue · ${settings.themeMode.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                    if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        PermissionRow(
-                            title = "Notifications",
-                            detail = "Needed to display ringing alarms over your lock screen.",
-                            actionLabel = "Allow",
-                            onAction = { notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
+                    SlidingSegmentedControl(
+                        items = ThemeMode.entries,
+                        selectedItem = settings.themeMode,
+                        label = { it.label },
+                        onSelect = onThemeModeChange
+                    )
+                }
+            }
+
+            Surface(
+                shape = groupedItemShape(1, 3),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                onClick = { onUse24HourChange(!settings.use24HourFormat) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.Schedule,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
+                        Column {
+                            Text("24-hour clock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (settings.use24HourFormat) "18:30 format" else "6:30 PM format",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
-                    if (!exactAlarmsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        PermissionRow(
-                            title = "Exact alarms",
-                            detail = "Ensures alarms ring on time even in battery saver / Doze.",
-                            actionLabel = "Open",
-                            onAction = {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                        data = Uri.fromParts("package", context.packageName, null)
-                                    }
-                                )
-                            }
+                    ExpressiveSwitch(
+                        checked = settings.use24HourFormat,
+                        onCheckedChange = onUse24HourChange
+                    )
+                }
+            }
+
+            Surface(
+                shape = groupedItemShape(2, 3),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                onClick = { onFocusLockChange(!settings.focusLockEnabled) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.Lock,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
+                        Column {
+                            Text("Focus lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Brings the alarm screen back if you try to switch apps.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+                    ExpressiveSwitch(
+                        checked = settings.focusLockEnabled,
+                        onCheckedChange = onFocusLockChange
+                    )
                 }
             }
         }
 
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Theme mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                SlidingSegmentedControl(
-                    items = ThemeMode.entries,
-                    selectedItem = settings.themeMode,
-                    label = { it.label },
-                    onSelect = onThemeModeChange
+        // Group 2: Permissions block with circular check badges
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Permissions",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("24-hour clock format", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (settings.use24HourFormat) "24-hour (18:30)" else "12-hour (6:30 PM)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = settings.use24HourFormat, onCheckedChange = onUse24HourChange)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Focus lock", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Relaunch the alarm screen if you leave before dismissing.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(checked = settings.focusLockEnabled, onCheckedChange = onFocusLockChange)
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Max volume DND override", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (dndGranted) {
-                                "Granted — WakeTFU! forces 100% volume even in Total Silence DND."
-                            } else {
-                                "Optional — grant DND access if you use strict Total Silence mode."
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    if (!dndGranted) {
-                        OutlinedButton(onClick = {
-                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                        }) {
-                            Text("Grant")
+                Text(
+                    text = "$grantedCount of ${permissions.size} ready",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                permissions.forEachIndexed { index, entry ->
+                    Surface(
+                        shape = groupedItemShape(index, permissions.size),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        onClick = entry.onClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LeadingCircleBadge(
+                                icon = if (entry.granted) Icons.Default.Check else entry.icon,
+                                containerColor = if (entry.granted) {
+                                    Color(0xFF1A4D33)
+                                } else {
+                                    MaterialTheme.colorScheme.tertiaryContainer
+                                },
+                                contentColor = if (entry.granted) {
+                                    Color(0xFF86EFAC)
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                }
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = entry.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = if (entry.granted) "On" else "Allow",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (entry.granted) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.tertiary
+                                }
+                            )
                         }
                     }
                 }
             }
         }
 
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Column {
-                    Text("Emergency math exit rules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        "Applies to every alarm using Easy, Medium, or Hard emergency exit.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        // Group 3: Test alarm & system check
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Alarm check",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(
+                    shape = groupedItemShape(0, 2),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    enabled = testTarget != null,
+                    onClick = { testTarget?.let(onTestRing) },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Equations to solve", fontWeight = FontWeight.Medium)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = {
-                            onMathSettingsChange(math.copy(problemCount = (math.problemCount - 1).coerceAtLeast(1)))
-                        }) { Text("−") }
-                        Text(
-                            text = math.problemCount.toString(),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.PlayArrow,
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         )
-                        OutlinedButton(onClick = {
-                            onMathSettingsChange(math.copy(problemCount = (math.problemCount + 1).coerceAtMost(20)))
-                        }) { Text("+") }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Test alarm",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (testTarget != null) {
+                                    "Rings now using \"${testTarget.label.ifBlank { "Untitled alarm" }}\"."
+                                } else {
+                                    "Create an alarm first to run a test ring."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Allowed operators", fontWeight = FontWeight.Medium)
+                Surface(
+                    shape = groupedItemShape(1, 2),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    onClick = { showEventsDialog = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.History,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Recent alarm events",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = nextAlarmLabel,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Group 4: Emergency math exit rules
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Emergency exit rules",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        LeadingCircleBadge(
+                            icon = Icons.Default.Calculate,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Column {
+                            Text("Math fallback", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Used whenever you tap the emergency exit.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val ops = listOf(
-                            Triple("add", "+", math.add) to "Addition",
-                            Triple("sub", "−", math.subtract) to "Subtraction",
-                            Triple("mul", "×", math.multiply) to "Multiplication",
-                            Triple("div", "÷", math.divide) to "Division"
-                        )
-                        ops.forEach { (item, a11yLabel) ->
-                            val (key, symbol, selected) = item
-                            FilledTonalButton(
-                                onClick = { toggleOp(key) },
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                                    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(56.dp)
-                                    .semantics { contentDescription = a11yLabel }
-                            ) {
-                                Text(
-                                    text = symbol,
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                        Text("Equations to solve", fontWeight = FontWeight.Medium)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = {
+                                onMathSettingsChange(math.copy(problemCount = (math.problemCount - 1).coerceAtLeast(1)))
+                            }) { Text("−") }
+                            Text(
+                                text = math.problemCount.toString(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            OutlinedButton(onClick = {
+                                onMathSettingsChange(math.copy(problemCount = (math.problemCount + 1).coerceAtMost(20)))
+                            }) { Text("+") }
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Allowed operators", fontWeight = FontWeight.Medium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val ops = listOf(
+                                Triple("add", "+", math.add) to "Addition",
+                                Triple("sub", "−", math.subtract) to "Subtraction",
+                                Triple("mul", "×", math.multiply) to "Multiplication",
+                                Triple("div", "÷", math.divide) to "Division"
+                            )
+                            ops.forEach { (item, a11yLabel) ->
+                                val (key, symbol, selected) = item
+                                FilledTonalButton(
+                                    onClick = { toggleOp(key) },
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(54.dp)
+                                        .semantics { contentDescription = a11yLabel }
+                                ) {
+                                    Text(
+                                        text = symbol,
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Reset progress on mistake", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Start back at equation 1 after a wrong answer",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Reset progress on mistake", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Start back at equation 1 after a wrong answer.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        ExpressiveSwitch(
+                            checked = math.resetOnMistake,
+                            onCheckedChange = { onMathSettingsChange(math.copy(resetOnMistake = it)) }
                         )
                     }
-                    Switch(
-                        checked = math.resetOnMistake,
-                        onCheckedChange = { onMathSettingsChange(math.copy(resetOnMistake = it)) }
-                    )
                 }
             }
         }
 
+        // Centered two-line footer
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -387,25 +711,49 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(16.dp))
     }
-}
 
-@Composable
-private fun PermissionRow(
-    title: String,
-    detail: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    secondaryLabel: String? = null,
-    onSecondary: (() -> Unit)? = null
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-        Text(detail, style = MaterialTheme.typography.labelSmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onAction) { Text(actionLabel) }
-            if (secondaryLabel != null && onSecondary != null) {
-                OutlinedButton(onClick = onSecondary) { Text(secondaryLabel) }
+    if (showEventsDialog) {
+        AlertDialog(
+            onDismissRequest = { showEventsDialog = false },
+            title = { Text("Recent alarm events") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Next OS alarm: $nextAlarmLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (eventLog.isEmpty()) {
+                        Text(
+                            text = "No events recorded yet. Schedule or test an alarm to see delivery timing here.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        eventLog.forEach { entry ->
+                            Text(
+                                text = entry,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showEventsDialog = false }) { Text("Close") }
+            },
+            dismissButton = {
+                if (eventLog.isNotEmpty()) {
+                    TextButton(onClick = {
+                        AlarmEventLog.clear(context)
+                        refreshTick += 1
+                    }) {
+                        Text("Clear")
+                    }
+                }
             }
-        }
+        )
     }
 }

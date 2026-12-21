@@ -47,7 +47,7 @@ WakeTFU! is built to live quietly on your phone and never phone home.
 
 ## Download & Build
 
-- **Version:** `0.1.5-pre` (pre-release)
+- **Version:** `0.2.4-pre` (pre-release)
 - **Package ID:** `com.waketfu`
 - **License:** [MIT](LICENSE)
 
@@ -60,15 +60,15 @@ WakeTFU! is built to live quietly on your phone and never phone home.
    - `ANDROID_KEY_ALIAS`
    - `ANDROID_KEY_PASSWORD`
    *(Using the same keystore lets every future release install cleanly on top of the previous one and keeps all your alarms & QR codes.)*
-3. Push to `main` (or run manually in **Actions**) and download **`WakeTFU-v0.1.5-pre.apk`** from **Artifacts**.
+3. Push to `main` (or run manually in **Actions**) and download **`WakeTFU-v0.2.4-pre.apk`** from **Artifacts**.
 4. To publish a GitHub **Pre-release** or **Release** automatically, tag a version:
    ```bash
-   git tag v0.1.5-pre   # tags containing '-' publish as a GitHub Pre-release
-   git push origin v0.1.5-pre
+   git tag v0.2.4-pre   # tags containing '-' publish as a GitHub Pre-release
+   git push origin v0.2.4-pre
 
    # Later, once tested (bump versionName & versionCode first):
-   git tag v0.1.5       # publishes as a full Release (detected as newer by Obtainium)
-   git push origin v0.1.5
+   git tag v0.2.4       # publishes as a full Release (detected as newer by Obtainium)
+   git push origin v0.2.4
    ```
 
 ### F-Droid submission checklist
