@@ -25,8 +25,8 @@ android {
         applicationId = "com.waketfu"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.4-pre"
+        versionCode = 9
+        versionName = "0.3.1-pre"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -1,5 +1,6 @@
 package com.waketfu.alarm
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -15,25 +16,30 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import com.waketfu.MainActivity
 import com.waketfu.R
 import com.waketfu.WakeTFUApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Foreground alarm service for WakeTFU.
- * - Starts audio, vibration, and full-screen notification immediately using bundled Intent extras
- *   (no blocking Room DB wait before ringing).
- * - Holds a partial WakeLock for the full ringing session and requests transient alarm AudioFocus.
- * - Guards ACTION_RESUME_RINGING with isSessionActive so a stale pause-timer callback can never
- *   restart audio after dismissal.
+ * Foreground alarm service launched directly by AlarmManager (no BroadcastReceiver hop).
+ * - Uses START_NOT_STICKY + stopSelfResult(lastStartId) + pendingDeliveryCount so a finishing
+ *   alarm never kills a newly arriving alarm.
+ * - Validates delivery timing via AlarmDeliveryValidator (waits out up to 5s early, posts a
+ *   missed-alarm notification instead of ringing >10m late).
+ * - Starts audio, vibration, and full-screen notification immediately using bundled Intent extras.
  */
 class AlarmService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -44,104 +50,189 @@ class AlarmService : Service() {
     private var shouldVibrate: Boolean = true
     private var isSessionActive: Boolean = false
     private var activeAlarmId: Long = -1L
+    private var lastStartId: Int = 0
+    private var pendingDeliveryCount: Int = 0
+    private var activeDeliveryJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureNotificationChannel()
+        lastStartId = startId
+        ensureRingingChannel(this)
 
         when (intent?.action) {
             ACTION_PAUSE_RINGING -> {
-                if (!isSessionActive) return START_NOT_STICKY
+                if (!isSessionActive) {
+                    stopSelfIfIdle()
+                    return START_NOT_STICKY
+                }
                 pausePlayback()
-                return START_STICKY
             }
 
             ACTION_RESUME_RINGING -> {
-                // Critical race-condition guard: ignore trailing resume commands after dismissal.
+                // Race-condition guard: ignore trailing resume commands after dismissal.
                 if (!isSessionActive || activeAlarmId <= 0L) {
                     AlarmEventLog.record(this, "Ignored stale resume")
+                    stopSelfIfIdle()
                     return START_NOT_STICKY
                 }
                 forceMaxAlarmVolume()
                 requestAlarmAudioFocus()
                 startAudioWithFallback()
                 if (shouldVibrate) startVibration()
-                return START_STICKY
             }
 
             ACTION_STOP_RINGING -> {
                 val stoppedId = activeAlarmId
-                shutdownService()
+                activeDeliveryJob?.cancel()
+                activeDeliveryJob = null
+                pendingDeliveryCount = 0
+                shutdownPlaybackAndSession()
+                stopSelfIfIdle()
                 if (stoppedId > 0L) {
                     AlarmEventLog.record(this, "Stopped #$stoppedId")
                 }
-                return START_NOT_STICKY
             }
 
-            ACTION_START_RINGING -> {
-                val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
-                val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
-                val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
-                val bundledLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
-                val bundledVibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
-                val notificationId = if (alarmId > 0L) alarmId.toInt() + 1000 else FALLBACK_NOTIFICATION_ID
+            ACTION_START_RINGING -> handleStartRinging(intent)
 
-                if (alarmId <= 0L) {
-                    shutdownService()
-                    return START_NOT_STICKY
+            else -> stopSelfIfIdle()
+        }
+
+        return START_NOT_STICKY
+    }
+
+    private fun handleStartRinging(intent: Intent) {
+        val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
+        val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
+        val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        val bundledLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
+        val bundledVibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
+        val notificationId = if (alarmId > 0L) alarmId.toInt() + 1000 else FALLBACK_NOTIFICATION_ID
+
+        if (alarmId <= 0L) {
+            stopSelfIfIdle()
+            return
+        }
+
+        // Acquire wake lock and enter foreground immediately (within Android's 5s FGS contract).
+        AlarmWakeLock.acquire(this)
+        startForegroundSafe(
+            notificationId,
+            buildNotification(alarmId = alarmId, label = bundledLabel, isTest = isTest)
+        )
+
+        val nowMillis = System.currentTimeMillis()
+        val deltaSec = if (scheduledAt > 0L) (nowMillis - scheduledAt) / 1000L else 0L
+        val screenState = currentScreenState()
+        AlarmEventLog.record(
+            this,
+            "${if (isTest) "Test wake" else "Alarm wake"} #$alarmId (${if (deltaSec >= 0) "+${deltaSec}s" else "${deltaSec}s"}, $screenState)"
+        )
+
+        when (val verdict = AlarmDeliveryValidator.validate(scheduledAt, nowMillis, isTest)) {
+            is AlarmDeliveryValidator.Verdict.StopEarly -> {
+                AlarmEventLog.record(this, "Stopped early #$alarmId (${verdict.reason})")
+                if (verdict.isMissed) {
+                    postMissedAlarmNotification(alarmId, bundledLabel)
                 }
+                stopSelfIfIdle()
+            }
 
-                // Mark session active and hold wake lock immediately.
-                AlarmWakeLock.acquire(this)
-                isSessionActive = true
-                activeAlarmId = alarmId
-                shouldVibrate = bundledVibrate
-
-                startForegroundSafe(
-                    notificationId,
-                    buildNotification(alarmId = alarmId, label = bundledLabel, isTest = isTest)
-                )
-
-                // Start ringing immediately without blocking on a Room DB query.
-                forceMaxAlarmVolume()
-                requestAlarmAudioFocus()
-                startAudioWithFallback()
-                if (shouldVibrate) startVibration()
-                AlarmEventLog.record(this, if (isTest) "Test ring #$alarmId" else "Ringing #$alarmId")
-
-                launchAlarmActivity(alarmId, isTest)
-
-                // Background sanity check: update label or stop if the alarm was deleted/disabled right as it fired.
-                if (!isTest) {
-                    val app = application as WakeTFUApp
-                    serviceScope.launch {
-                        val alarm = runCatching { app.repository.getAlarm(alarmId) }.getOrNull()
-                        if (!isSessionActive || activeAlarmId != alarmId) return@launch
-                        if (alarm == null || (!isSnooze && !alarm.enabled)) {
-                            AlarmEventLog.record(this@AlarmService, "Cancelled #$alarmId (disabled/deleted)")
-                            shutdownService()
-                            return@launch
-                        }
-                        shouldVibrate = alarm.vibrate
-                        val title = alarm.label.ifBlank { "WakeTFU!" }
-                        if (title != bundledLabel) {
-                            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                            manager.notify(notificationId, buildNotification(alarmId, title, isTest = false))
+            is AlarmDeliveryValidator.Verdict.Ring -> {
+                if (verdict.waitMillis > 0L) {
+                    pendingDeliveryCount += 1
+                    activeDeliveryJob?.cancel()
+                    activeDeliveryJob = serviceScope.launch {
+                        try {
+                            delay(verdict.waitMillis)
+                            beginRingingSession(
+                                alarmId = alarmId,
+                                isSnooze = isSnooze,
+                                isTest = isTest,
+                                bundledLabel = bundledLabel,
+                                bundledVibrate = bundledVibrate,
+                                notificationId = notificationId
+                            )
+                        } finally {
+                            pendingDeliveryCount = (pendingDeliveryCount - 1).coerceAtLeast(0)
+                            activeDeliveryJob = null
                         }
                     }
+                } else {
+                    beginRingingSession(
+                        alarmId = alarmId,
+                        isSnooze = isSnooze,
+                        isTest = isTest,
+                        bundledLabel = bundledLabel,
+                        bundledVibrate = bundledVibrate,
+                        notificationId = notificationId
+                    )
                 }
             }
         }
+    }
 
-        return START_STICKY
+    private fun beginRingingSession(
+        alarmId: Long,
+        isSnooze: Boolean,
+        isTest: Boolean,
+        bundledLabel: String,
+        bundledVibrate: Boolean,
+        notificationId: Int
+    ) {
+        isSessionActive = true
+        activeAlarmId = alarmId
+        shouldVibrate = bundledVibrate
+
+        forceMaxAlarmVolume()
+        requestAlarmAudioFocus()
+        startAudioWithFallback()
+        if (shouldVibrate) startVibration()
+        AlarmEventLog.record(this, if (isTest) "Test ring #$alarmId" else "Ringing #$alarmId")
+
+        launchAlarmActivity(alarmId, isTest)
+
+        // Background sanity check against device-protected Room DB (no blocking wait before ringing).
+        if (!isTest) {
+            val app = application as WakeTFUApp
+            serviceScope.launch {
+                val alarm = runCatching { app.repository.getAlarm(alarmId) }.getOrNull()
+                if (!isSessionActive || activeAlarmId != alarmId) return@launch
+                if (alarm == null || (!isSnooze && !alarm.enabled)) {
+                    AlarmEventLog.record(this@AlarmService, "Cancelled #$alarmId (disabled/deleted)")
+                    shutdownPlaybackAndSession()
+                    stopSelfIfIdle()
+                    return@launch
+                }
+                shouldVibrate = alarm.vibrate
+                val title = alarm.label.ifBlank { "WakeTFU!" }
+                if (title != bundledLabel) {
+                    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    manager.notify(notificationId, buildNotification(alarmId, title, isTest = false))
+                }
+            }
+        }
+    }
+
+    private fun currentScreenState(): String {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return when {
+            !interactive -> "screen=off"
+            locked -> "screen=locked"
+            else -> "screen=on"
+        }
     }
 
     override fun onDestroy() {
-        isSessionActive = false
-        activeAlarmId = -1L
-        stopPlaybackAndRestoreVolume()
-        AlarmWakeLock.release()
+        activeDeliveryJob?.cancel()
+        activeDeliveryJob = null
+        pendingDeliveryCount = 0
+        shutdownPlaybackAndSession()
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -151,7 +242,8 @@ class AlarmService : Service() {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION
             )
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, isTest)
@@ -205,36 +297,15 @@ class AlarmService : Service() {
     }
 
     private fun startForegroundSafe(notificationId: Int, notification: Notification) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    notificationId,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    notificationId,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                )
-            } else {
-                startForeground(notificationId, notification)
-            }
-        } catch (err: Exception) {
-            AlarmEventLog.record(this, "FGS fallback: ${err.javaClass.simpleName}")
-            runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        notificationId,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-                    )
-                } else {
-                    startForeground(notificationId, notification)
-                }
-            }
+        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+        } else {
+            0
+        }
+        runCatching {
+            ServiceCompat.startForeground(this, notificationId, notification, fgsType)
+        }.onFailure { err ->
+            AlarmEventLog.record(this, "FGS start failed: ${err.javaClass.simpleName}")
         }
     }
 
@@ -304,13 +375,17 @@ class AlarmService : Service() {
         }
     }
 
-    private fun shutdownService() {
+    private fun shutdownPlaybackAndSession() {
         isSessionActive = false
         activeAlarmId = -1L
         stopPlaybackAndRestoreVolume()
         AlarmWakeLock.release()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+    }
+
+    private fun stopSelfIfIdle() {
+        if (isSessionActive || pendingDeliveryCount > 0) return
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelfResult(lastStartId)
     }
 
     private fun stopPlaybackAndRestoreVolume() {
@@ -324,20 +399,36 @@ class AlarmService : Service() {
         restorePreviousAlarmVolume()
     }
 
-    private fun ensureNotificationChannel() {
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            getString(R.string.alarm_channel_name),
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = getString(R.string.alarm_channel_description)
-            setSound(null, null)
-            enableVibration(false)
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            setBypassDnd(true)
+    private fun postMissedAlarmNotification(alarmId: Long, label: String) {
+        runCatching {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                MISSED_CHANNEL_ID,
+                "Missed alarms",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Alerts when an alarm was delayed by the system."
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
+
+            val openIntent = PendingIntent.getActivity(
+                this,
+                alarmId.toInt() + 5000,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(this, MISSED_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setContentTitle("Missed alarm · $label")
+                .setContentText("Your phone delayed this alarm past its window.")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setContentIntent(openIntent)
+                .build()
+            manager.notify(alarmId.toInt() + 5000, notification)
         }
-        manager.createNotificationChannel(channel)
     }
 
     private fun buildNotification(alarmId: Long, label: String, isTest: Boolean): Notification {
@@ -345,7 +436,8 @@ class AlarmService : Service() {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION
             )
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, isTest)
@@ -384,10 +476,27 @@ class AlarmService : Service() {
 
     companion object {
         const val CHANNEL_ID = "waketfu_ringing_channel"
+        const val MISSED_CHANNEL_ID = "waketfu_missed_alarm_channel"
         const val ACTION_START_RINGING = "com.waketfu.ACTION_START_RINGING"
         const val ACTION_PAUSE_RINGING = "com.waketfu.ACTION_PAUSE_RINGING"
         const val ACTION_RESUME_RINGING = "com.waketfu.ACTION_RESUME_RINGING"
         const val ACTION_STOP_RINGING = "com.waketfu.ACTION_STOP_RINGING"
         private const val FALLBACK_NOTIFICATION_ID = 900_001
+
+        fun ensureRingingChannel(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                context.getString(R.string.alarm_channel_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = context.getString(R.string.alarm_channel_description)
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+            }
+            manager.createNotificationChannel(channel)
+        }
     }
 }

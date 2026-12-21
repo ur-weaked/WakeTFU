@@ -58,7 +58,7 @@ object AlarmScheduler {
         }
         AlarmEventLog.record(
             context,
-            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock" else "fallback"}, $osSummary)"
+            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock-fgs" else "fallback"}, $osSummary)"
         )
         return triggerMillis
     }
@@ -88,8 +88,25 @@ object AlarmScheduler {
     fun cancelAlarm(context: Context, alarmId: Long) {
         if (alarmId <= 0L) return
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        manager.cancel(buildReceiverIntent(context, alarmId, isSnooze = false))
-        manager.cancel(buildReceiverIntent(context, alarmId, isSnooze = true))
+        cancelPending(context, manager, alarmId, isSnooze = false)
+        cancelPending(context, manager, alarmId, isSnooze = true)
+    }
+
+    private fun cancelPending(context: Context, manager: AlarmManager, alarmId: Long, isSnooze: Boolean) {
+        val intent = Intent(context, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+        }
+        val requestCode = requestCodeFor(alarmId, isSnooze)
+        val existing = PendingIntent.getForegroundService(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            manager.cancel(existing)
+            existing.cancel()
+        }
     }
 
     fun getNextSystemAlarmMillis(context: Context): Long? = getNextSystemAlarmInfo(context)?.first
@@ -111,7 +128,7 @@ object AlarmScheduler {
         vibrate: Boolean = true
     ): Boolean {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val operation = buildReceiverIntent(
+        val operation = buildServicePendingIntent(
             context = context,
             alarmId = alarmId,
             isSnooze = isSnooze,
@@ -133,7 +150,7 @@ object AlarmScheduler {
         }.exceptionOrNull()
         if (exactError == null) return true
 
-        val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2) {
             runCatching { manager.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
             true
@@ -152,7 +169,7 @@ object AlarmScheduler {
         return false
     }
 
-    private fun buildReceiverIntent(
+    private fun buildServicePendingIntent(
         context: Context,
         alarmId: Long,
         isSnooze: Boolean,
@@ -162,9 +179,8 @@ object AlarmScheduler {
         minute: Int = 0,
         vibrate: Boolean = true
     ): PendingIntent {
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
-            action = if (isSnooze) "com.waketfu.ACTION_SNOOZE_FIRE" else "com.waketfu.ACTION_ALARM_FIRE"
-            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+        val intent = Intent(context, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
             putExtra(EXTRA_LABEL, label)
@@ -173,12 +189,14 @@ object AlarmScheduler {
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_SCHEDULED_AT_MILLIS, triggerMillis)
         }
-        val requestCode = (alarmId.toInt() * 10) + if (isSnooze) 2 else 0
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getForegroundService(
             context,
-            requestCode,
+            requestCodeFor(alarmId, isSnooze),
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    private fun requestCodeFor(alarmId: Long, isSnooze: Boolean): Int =
+        (alarmId.toInt() * 10) + if (isSnooze) 2 else 0
 }

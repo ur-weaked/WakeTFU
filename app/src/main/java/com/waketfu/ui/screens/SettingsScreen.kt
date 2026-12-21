@@ -2,7 +2,9 @@ package com.waketfu.ui.screens
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -29,18 +31,21 @@ import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoNotDisturbOff
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -72,16 +77,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.waketfu.BuildConfig
 import com.waketfu.alarm.AlarmEventLog
 import com.waketfu.alarm.AlarmScheduler
+import com.waketfu.alarm.AlarmService
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.AppSettings
 import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.ThemeMode
+import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.ui.components.ExpressiveSwitch
 import com.waketfu.ui.components.LeadingCircleBadge
 import com.waketfu.ui.components.SlidingSegmentedControl
 import com.waketfu.ui.components.groupedItemShape
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -89,7 +97,7 @@ private data class PermissionEntry(
     val title: String,
     val subtitle: String,
     val icon: ImageVector,
-    val granted: Boolean,
+    val granted: Boolean?,
     val onClick: () -> Unit
 )
 
@@ -138,10 +146,11 @@ fun SettingsScreen(
             PackageManager.PERMISSION_GRANTED
     }
     val exactAlarmsGranted = remember(context, refreshTick) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) true
-        else {
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2) {
             val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
             am.canScheduleExactAlarms()
+        } else {
+            true
         }
     }
     val fullScreenGranted = remember(context, refreshTick) {
@@ -149,6 +158,19 @@ fun SettingsScreen(
         else {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.canUseFullScreenIntent()
+        }
+    }
+    val lockScreenAlertsReady = remember(context, refreshTick, notificationsGranted) {
+        if (!notificationsGranted) false
+        else {
+            runCatching {
+                AlarmService.ensureRingingChannel(context)
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val channel = nm.getNotificationChannel(AlarmService.CHANNEL_ID)
+                channel != null &&
+                    channel.importance >= NotificationManager.IMPORTANCE_HIGH &&
+                    channel.lockscreenVisibility != Notification.VISIBILITY_SECRET
+            }.getOrDefault(false)
         }
     }
     val batteryUnrestricted = remember(context, refreshTick) {
@@ -159,11 +181,22 @@ fun SettingsScreen(
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.isNotificationPolicyAccessGranted
     }
+    val overlayGranted = remember(context, refreshTick) {
+        Settings.canDrawOverlays(context)
+    }
     val nextSystemAlarm = remember(context, refreshTick, alarms) {
         AlarmScheduler.getNextSystemAlarmInfo(context)
     }
     val eventLog = remember(context, refreshTick, showEventsDialog) {
         AlarmEventLog.readAll(context)
+    }
+    val eventsNow = remember(refreshTick, showEventsDialog) { ZonedDateTime.now() }
+    val upcomingAlarms = remember(alarms, eventsNow) {
+        alarms.filter { it.enabled }
+            .mapNotNull { alarm ->
+                AlarmScheduleCalculator.getNextOccurrence(alarm, eventsNow)?.let { next -> alarm to next }
+            }
+            .sortedBy { it.second }
     }
 
     fun openAppDetails() {
@@ -173,6 +206,46 @@ fun SettingsScreen(
                     data = Uri.fromParts("package", context.packageName, null)
                 }
             )
+        }
+    }
+
+    fun openAutoStartSettings() {
+        val candidates = listOf(
+            // Transsion (itel, Tecno, Infinix) Phone Master
+            Intent().setComponent(
+                ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.transsion.phonemanager", "com.cyin.himgr.autostart.AutoStartActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.itel.phonemanager", "com.cyin.himgr.autostart.AutoStartActivity")
+            ),
+            // Common OEM auto-start screens
+            Intent().setComponent(
+                ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.oplus.safecenter", "com.oplus.safecenter.permission.startup.StartupAppListActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity")
+            ),
+            Intent().setComponent(
+                ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity")
+            )
+        )
+        val launched = candidates.any { intent ->
+            runCatching {
+                context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            }.getOrDefault(false)
+        }
+        if (!launched) {
+            openAppDetails()
         }
     }
 
@@ -189,102 +262,171 @@ fun SettingsScreen(
         }
     }
 
-    val permissions = listOf(
-        PermissionEntry(
-            title = "Camera",
-            subtitle = "Pick \"While using the app\" for instant scans.",
-            icon = Icons.Default.CameraAlt,
-            granted = cameraGranted,
-            onClick = {
-                if (cameraGranted) openAppDetails()
-                else cameraLauncher.launch(Manifest.permission.CAMERA)
-            }
-        ),
-        PermissionEntry(
-            title = "Notifications",
-            subtitle = "Shows ringing alarms over your lock screen.",
-            icon = Icons.Default.Notifications,
-            granted = notificationsGranted,
-            onClick = {
-                if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                } else {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            }
-                        )
-                    }
+    val permissions = buildList {
+        add(
+            PermissionEntry(
+                title = "Camera",
+                subtitle = "Pick \"While using the app\" for instant scans.",
+                icon = Icons.Default.CameraAlt,
+                granted = cameraGranted,
+                onClick = {
+                    if (cameraGranted) openAppDetails()
+                    else cameraLauncher.launch(Manifest.permission.CAMERA)
                 }
-            }
-        ),
-        PermissionEntry(
-            title = "Exact alarms",
-            subtitle = "Lets alarms ring at the exact time.",
-            icon = Icons.Default.Alarm,
-            granted = exactAlarmsGranted,
-            onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                data = Uri.fromParts("package", context.packageName, null)
-                            }
-                        )
-                    }
-                } else {
-                    openAppDetails()
-                }
-            }
-        ),
-        PermissionEntry(
-            title = "Full-screen alarms",
-            subtitle = "Opens the alarm screen automatically.",
-            icon = Icons.Default.Fullscreen,
-            granted = fullScreenGranted,
-            onClick = {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                data = Uri.fromParts("package", context.packageName, null)
-                            }
-                        )
-                    }
-                } else {
-                    openAppDetails()
-                }
-            }
-        ),
-        PermissionEntry(
-            title = "Battery & background",
-            subtitle = "Stops your phone from closing WakeTFU!",
-            icon = Icons.Default.BatteryAlert,
-            granted = batteryUnrestricted,
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }.onFailure { openAppDetails() }
-            }
-        ),
-        PermissionEntry(
-            title = "DND volume override",
-            subtitle = if (dndGranted) {
-                "On — full volume even in Do Not Disturb."
-            } else {
-                "Optional — keeps full volume in Do Not Disturb."
-            },
-            icon = Icons.Default.DoNotDisturbOff,
-            granted = dndGranted,
-            onClick = {
-                runCatching {
-                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                }
-            }
+            )
         )
-    )
-    val grantedCount = permissions.count { it.granted }
+        add(
+            PermissionEntry(
+                title = "Notifications",
+                subtitle = "Shows ringing alarms over your lock screen.",
+                icon = Icons.Default.Notifications,
+                granted = notificationsGranted,
+                onClick = {
+                    if (!notificationsGranted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                            )
+                        }.onFailure { openAppDetails() }
+                    }
+                }
+            )
+        )
+        add(
+            PermissionEntry(
+                title = "Lock-screen alerts",
+                subtitle = "Verify \"Show on lock screen\" is enabled for alarms.",
+                icon = Icons.Default.ScreenLockPortrait,
+                granted = lockScreenAlertsReady,
+                onClick = {
+                    runCatching {
+                        AlarmService.ensureRingingChannel(context)
+                        context.startActivity(
+                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL_ID)
+                            }
+                        )
+                    }.onFailure {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                            )
+                        }.onFailure { openAppDetails() }
+                    }
+                }
+            )
+        )
+        // Exact alarms toggle only applies on Android 12 / 12L (API 31–32).
+        // Android 13+ auto-grants USE_EXACT_ALARM as a non-toggleable alarm clock permission.
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2) {
+            add(
+                PermissionEntry(
+                    title = "Exact alarms",
+                    subtitle = "Lets alarms ring at the exact time.",
+                    icon = Icons.Default.Alarm,
+                    granted = exactAlarmsGranted,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                            )
+                        }.onFailure { openAppDetails() }
+                    }
+                )
+            )
+        }
+        // Full-screen intent toggle was introduced in Android 14 (API 34).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            add(
+                PermissionEntry(
+                    title = "Full-screen alarms",
+                    subtitle = "Opens the alarm screen automatically.",
+                    icon = Icons.Default.Fullscreen,
+                    granted = fullScreenGranted,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                            )
+                        }.onFailure { openAppDetails() }
+                    }
+                )
+            )
+        }
+        add(
+            PermissionEntry(
+                title = "Battery & background",
+                subtitle = "Stops your phone from closing WakeTFU!",
+                icon = Icons.Default.BatteryAlert,
+                granted = batteryUnrestricted,
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                    }.onFailure { openAppDetails() }
+                }
+            )
+        )
+        add(
+            PermissionEntry(
+                title = "DND volume override",
+                subtitle = if (dndGranted) {
+                    "On — full volume even in Do Not Disturb."
+                } else {
+                    "Optional — keeps full volume in Do Not Disturb."
+                },
+                icon = Icons.Default.DoNotDisturbOff,
+                granted = dndGranted,
+                onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    }.onFailure { openAppDetails() }
+                }
+            )
+        )
+        add(
+            PermissionEntry(
+                title = "Display over other apps",
+                subtitle = if (overlayGranted) {
+                    "On — helps wake locked screens on strict ROMs."
+                } else {
+                    "Optional — recommended for itel / Tecno / Infinix."
+                },
+                icon = Icons.Default.Layers,
+                granted = overlayGranted,
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                                data = Uri.fromParts("package", context.packageName, null)
+                            }
+                        )
+                    }.onFailure { openAppDetails() }
+                }
+            )
+        )
+        add(
+            PermissionEntry(
+                title = "Auto start",
+                subtitle = "Allow WakeTFU! to wake up after long idle periods.",
+                icon = Icons.Default.RocketLaunch,
+                granted = null,
+                onClick = { openAutoStartSettings() }
+            )
+        )
+    }
+    val detectablePermissions = permissions.filter { it.granted != null }
+    val grantedCount = detectablePermissions.count { it.granted == true }
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
     val nextAlarmLabel = nextSystemAlarm?.let { (millis, ownerPkg) ->
@@ -325,14 +467,11 @@ fun SettingsScreen(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Column {
-                            Text("Theme mode", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Cobalt blue · ${settings.themeMode.label}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Theme",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                     SlidingSegmentedControl(
                         items = ThemeMode.entries,
@@ -436,7 +575,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = "$grantedCount of ${permissions.size} ready",
+                    text = "$grantedCount of ${detectablePermissions.size} ready",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -459,16 +598,16 @@ fun SettingsScreen(
                         ) {
                             val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                             LeadingCircleBadge(
-                                icon = if (entry.granted) Icons.Default.Check else entry.icon,
-                                containerColor = if (entry.granted) {
-                                    if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
-                                } else {
-                                    MaterialTheme.colorScheme.tertiaryContainer
+                                icon = entry.icon,
+                                containerColor = when (entry.granted) {
+                                    true -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
+                                    false -> MaterialTheme.colorScheme.tertiaryContainer
+                                    null -> MaterialTheme.colorScheme.secondaryContainer
                                 },
-                                contentColor = if (entry.granted) {
-                                    if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-                                } else {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                contentColor = when (entry.granted) {
+                                    true -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+                                    false -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    null -> MaterialTheme.colorScheme.onSecondaryContainer
                                 }
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -484,13 +623,16 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = if (entry.granted) "On" else "Allow",
+                                text = when (entry.granted) {
+                                    true -> "On"
+                                    false -> "Allow"
+                                    null -> "Open"
+                                },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (entry.granted) {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                } else {
-                                    MaterialTheme.colorScheme.tertiary
+                                color = when (entry.granted) {
+                                    false -> MaterialTheme.colorScheme.tertiary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
                         }
@@ -727,7 +869,7 @@ fun SettingsScreen(
             text = {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 280.dp)
+                        .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -736,6 +878,31 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                    if (upcomingAlarms.isNotEmpty()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = "WakeTFU! active alarms",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        upcomingAlarms.forEach { (alarm, nextDate) ->
+                            val (t, p) = formatClock(alarm.hour, alarm.minute, settings.use24HourFormat)
+                            val clockText = if (p.isNotEmpty()) "$t $p" else t
+                            val labelPart = alarm.label.ifBlank { "Untitled alarm" }
+                            val rel = AlarmScheduleCalculator.formatRelativeDate(nextDate, eventsNow)
+                            val countdown = AlarmScheduleCalculator.formatCountdown(nextDate, eventsNow)
+                            Text(
+                                text = "$clockText · $labelPart — $rel ($countdown)",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                     if (eventLog.isEmpty()) {
                         Text(

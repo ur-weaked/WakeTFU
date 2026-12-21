@@ -4,8 +4,8 @@ import android.content.Context
 import android.os.PowerManager
 
 /**
- * Shared PARTIAL_WAKE_LOCK across the AlarmReceiver -> AlarmService handoff so
- * Android cannot stall or sleep the CPU between broadcast delivery and audio playback.
+ * Shared PARTIAL_WAKE_LOCK held by AlarmService during alarm delivery and playback so
+ * Android cannot stall or sleep the CPU before audio and full-screen UI are active.
  */
 object AlarmWakeLock {
     private const val TAG = "WakeTFU:AlarmWakeLock"

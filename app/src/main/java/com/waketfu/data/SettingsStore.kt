@@ -1,19 +1,23 @@
 package com.waketfu.data
 
 import android.content.Context
+import android.os.UserManager
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.File
 
-private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "waketfu_settings")
+class SettingsStore(context: Context) {
+    private val dataStore: DataStore<Preferences> = getOrCreateDataStore(context.applicationContext)
 
-class SettingsStore(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
@@ -26,7 +30,7 @@ class SettingsStore(private val context: Context) {
         val MATH_RESET = booleanPreferencesKey("math_reset_on_mistake")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
+    val settings: Flow<AppSettings> = dataStore.data.map { prefs ->
         val theme = prefs[Keys.THEME_MODE]
             ?.let { raw -> runCatching { ThemeMode.valueOf(raw) }.getOrNull() }
             ?: ThemeMode.SYSTEM
@@ -53,15 +57,15 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {
-        context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
     suspend fun setUse24HourFormat(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.USE_24_HOUR] = enabled }
+        dataStore.edit { it[Keys.USE_24_HOUR] = enabled }
     }
 
     suspend fun setFocusLockEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.FOCUS_LOCK] = enabled }
+        dataStore.edit { it[Keys.FOCUS_LOCK] = enabled }
     }
 
     suspend fun updateMathSettings(settings: GlobalMathSettings) {
@@ -70,13 +74,52 @@ class SettingsStore(private val context: Context) {
         } else {
             true
         }
-        context.dataStore.edit {
+        dataStore.edit {
             it[Keys.MATH_COUNT] = settings.problemCount.coerceIn(1, 20)
             it[Keys.MATH_ADD] = safeAdd
             it[Keys.MATH_SUB] = settings.subtract
             it[Keys.MATH_MUL] = settings.multiply
             it[Keys.MATH_DIV] = settings.divide
             it[Keys.MATH_RESET] = settings.resetOnMistake
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "waketfu_settings"
+        private const val RELATIVE_PATH = "datastore/$PREFS_NAME.preferences_pb"
+
+        @Volatile
+        private var INSTANCE: DataStore<Preferences>? = null
+
+        private fun getOrCreateDataStore(appContext: Context): DataStore<Preferences> =
+            INSTANCE ?: synchronized(this) {
+                INSTANCE ?: run {
+                    val deContext = appContext.createDeviceProtectedStorageContext()
+                    PreferenceDataStoreFactory.create(
+                        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+                        produceFile = {
+                            migrateToDeviceProtectedStorageIfPossible(appContext, deContext)
+                            File(deContext.filesDir, RELATIVE_PATH)
+                        }
+                    ).also { INSTANCE = it }
+                }
+            }
+
+        private fun migrateToDeviceProtectedStorageIfPossible(
+            ceContext: Context,
+            deContext: Context
+        ) {
+            runCatching {
+                val userManager = ceContext.getSystemService(Context.USER_SERVICE) as? UserManager
+                if (userManager?.isUserUnlocked != true) return
+                val ceFile = File(ceContext.filesDir, RELATIVE_PATH)
+                val deFile = File(deContext.filesDir, RELATIVE_PATH)
+                if (ceFile.exists() && !deFile.exists()) {
+                    deFile.parentFile?.mkdirs()
+                    ceFile.copyTo(target = deFile, overwrite = true)
+                    ceFile.delete()
+                }
+            }
         }
     }
 }

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -13,7 +14,39 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.core.view.WindowCompat
+import com.waketfu.R
+
+val NunitoFontFamily = FontFamily(
+    Font(R.font.nunito_regular, FontWeight.Normal),
+    Font(R.font.nunito_medium, FontWeight.Medium),
+    Font(R.font.nunito_semibold, FontWeight.SemiBold),
+    Font(R.font.nunito_bold, FontWeight.Bold),
+    Font(R.font.nunito_extrabold, FontWeight.ExtraBold)
+)
+
+private val BaseTypography = Typography()
+
+val WakeTFUTypography = Typography(
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = NunitoFontFamily),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = NunitoFontFamily),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = NunitoFontFamily),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = NunitoFontFamily),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = NunitoFontFamily),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = NunitoFontFamily),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = NunitoFontFamily),
+    titleMedium = BaseTypography.titleMedium.copy(fontFamily = NunitoFontFamily),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = NunitoFontFamily),
+    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = NunitoFontFamily),
+    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = NunitoFontFamily),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = NunitoFontFamily),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = NunitoFontFamily),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = NunitoFontFamily),
+    labelSmall = BaseTypography.labelSmall.copy(fontFamily = NunitoFontFamily)
+)
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF2452B3),
@@ -102,6 +135,7 @@ fun WakeTFUTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        typography = WakeTFUTypography,
         content = content
     )
 }

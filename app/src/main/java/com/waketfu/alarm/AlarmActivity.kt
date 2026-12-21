@@ -150,7 +150,7 @@ class AlarmActivity : ComponentActivity() {
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
                 putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
             }
-            startActivity(relaunch)
+            runCatching { startActivity(relaunch) }
         }
     }
 
@@ -181,8 +181,13 @@ class AlarmActivity : ComponentActivity() {
     }
 
     private fun sendServiceAction(action: String) {
-        runCatching {
-            startService(Intent(this, AlarmService::class.java).apply { this.action = action })
+        val intent = Intent(this, AlarmService::class.java).apply { this.action = action }
+        try {
+            startService(intent)
+        } catch (_: IllegalStateException) {
+            if (action == AlarmService.ACTION_STOP_RINGING) {
+                runCatching { stopService(Intent(this, AlarmService::class.java)) }
+            }
         }
     }
 

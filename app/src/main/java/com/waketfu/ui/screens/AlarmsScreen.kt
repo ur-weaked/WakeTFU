@@ -51,10 +51,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.waketfu.R
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.QrCodeEntity
@@ -133,30 +135,42 @@ fun AlarmsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column {
-                        Text(
-                            text = "Current time",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                        )
-                        val (curTime, curPeriod) = formatClock(now.hour, now.minute, use24HourFormat)
-                        Row(verticalAlignment = Alignment.Bottom) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Column {
                             Text(
-                                text = curTime,
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
+                                text = "Current time",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
                             )
-                            if (curPeriod.isNotEmpty()) {
-                                Spacer(Modifier.width(6.dp))
+                            val (curTime, curPeriod) = formatClock(now.hour, now.minute, use24HourFormat)
+                            Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
-                                    text = curPeriod,
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                                    modifier = Modifier.padding(bottom = 2.dp)
+                                    text = curTime,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
                                 )
+                                if (curPeriod.isNotEmpty()) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = curPeriod,
+                                        fontSize = 14.sp,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                                        modifier = Modifier.padding(bottom = 2.dp)
+                                    )
+                                }
                             }
                         }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_alarm_emblem),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                            modifier = Modifier.size(48.dp)
+                        )
                     }
 
                     if (nextEntry != null) {
@@ -502,21 +516,21 @@ fun AlarmsScreen(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                            .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = if (target.skipEpochDay != null) "Undo skip next alarm" else "Skip next alarm",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.Medium
-                                        )
                                         LeadingCircleBadge(
                                             icon = Icons.Default.SkipNext,
                                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                             size = 38.dp,
                                             iconSize = 18.dp
+                                        )
+                                        Text(
+                                            text = if (target.skipEpochDay != null) "Undo skip next alarm" else "Skip next alarm",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
@@ -536,21 +550,21 @@ fun AlarmsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Copy alarm",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium
-                                    )
                                     LeadingCircleBadge(
                                         icon = Icons.Default.ContentCopy,
                                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                         size = 38.dp,
                                         iconSize = 18.dp
+                                    )
+                                    Text(
+                                        text = "Copy alarm",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -565,22 +579,22 @@ fun AlarmsScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                        .padding(start = 22.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.Start),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "Delete alarm",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
                                     LeadingCircleBadge(
                                         icon = Icons.Default.Delete,
                                         containerColor = MaterialTheme.colorScheme.errorContainer,
                                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                         size = 38.dp,
                                         iconSize = 18.dp
+                                    )
+                                    Text(
+                                        text = "Delete alarm",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.error
                                     )
                                 }
                             }
