@@ -1,6 +1,4 @@
-Direct Boot alarm overhaul & cleaner permissions:
-- Fire AlarmService directly (removed AlarmReceiver hop).
-- Add 5s early-wait validator, missed-alarm alerts (>10m late), and broader boot/time receivers.
-- Move alarms, settings, and event log to device-protected storage with automatic migration.
-- Hide non-toggleable Exact/Full-screen rows per Android version; add Lock-screen alerts shortcut.
-- Keep original permission icons on green circles when granted.
+- Alarms now ring more reliably on locked and idle phones, with missed-alarm alerts and better restart handling.
+- Direct Boot support keeps alarms working before unlocking after a restart (existing data migrates automatically).
+- Hides non-toggleable Exact/Full-screen options per Android version; adds Lock-screen alerts and moves Auto start into Permissions.
+- Green-tinted original permission icons, clearer Display over other apps help, and cobalt blue light-mode menu text.

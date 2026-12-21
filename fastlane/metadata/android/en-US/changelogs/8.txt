@@ -1,5 +1,4 @@
-- Hardened locked-screen alarm wake-up with goAsync, NO_USER_ACTION flags, and showOnLockScreen.
-- Added optional Display over other apps check and Auto-start & background shortcut for strict OEM ROMs (itel/Tecno/Infinix).
-- Alarms Events now holds 30 entries, logs screen/lock state, and lists WakeTFU!'s active alarms below Next OS alarm.
-- Switched to the soft rounded Nunito font and added the clock emblem to the Next alarm card.
-- Moved bottom sheet icons left with cleaner spacing.
+- Improved locked-screen alarm wake-ups and added optional Display over other apps and background start settings.
+- Alarms Events now keeps 30 entries, notes screen lock state, and lists your active WakeTFU! alarms below the system next alarm.
+- Switched to the soft, rounded Nunito font and added the clock emblem to the Next alarm card.
+- Aligned long-press bottom sheet icons on the left with cleaner spacing.

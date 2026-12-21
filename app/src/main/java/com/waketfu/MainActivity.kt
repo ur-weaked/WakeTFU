@@ -56,6 +56,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
             }
 
             WakeTFUTheme(darkTheme = darkTheme) {
-                WakeTFURoot(vm = vm)
+                WakeTFURoot(vm = vm, darkTheme = darkTheme)
             }
         }
     }
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WakeTFURoot(vm: MainViewModel) {
+private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
     val alarms by vm.alarms.collectAsStateWithLifecycle()
     val qrCodes by vm.qrCodes.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -142,13 +143,8 @@ private fun WakeTFURoot(vm: MainViewModel) {
 
     fun handleBackOrClose() {
         when {
-            currentScreen != AppScreen.ALARMS -> {
-                currentScreen = AppScreen.ALARMS
-                menuOpen = true
-            }
-            menuOpen -> {
-                menuOpen = false
-            }
+            menuOpen -> menuOpen = false
+            currentScreen != AppScreen.ALARMS -> menuOpen = true
         }
     }
 
@@ -171,20 +167,13 @@ private fun WakeTFURoot(vm: MainViewModel) {
                             Text(
                                 text = "WakeTFU!",
                                 fontWeight = FontWeight.ExtraBold,
+                                color = if (darkTheme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable { menuOpen = false }
                             )
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                if (!menuOpen && currentScreen == AppScreen.ALARMS) {
-                                    menuOpen = true
-                                } else {
-                                    handleBackOrClose()
-                                }
-                            }
-                        ) {
+                        IconButton(onClick = { menuOpen = !menuOpen }) {
                             AnimatedContent(
                                 targetState = menuOpen || currentScreen != AppScreen.ALARMS,
                                 transitionSpec = {
@@ -195,7 +184,7 @@ private fun WakeTFURoot(vm: MainViewModel) {
                             ) { showClose ->
                                 Icon(
                                     imageVector = if (showClose) Icons.Default.Close else Icons.Default.Menu,
-                                    contentDescription = if (showClose) "Close or back to Alarms" else "Open menu"
+                                    contentDescription = if (menuOpen) "Close menu" else "Open menu"
                                 )
                             }
                         }
@@ -333,11 +322,24 @@ private fun WakeTFURoot(vm: MainViewModel) {
                         Triple(AppScreen.QR_CODES, "QR Codes", Icons.Default.QrCode2),
                         Triple(AppScreen.SETTINGS, "Settings", Icons.Default.Settings)
                     )
+                    val lightPrimary = MaterialTheme.colorScheme.primary
+                    val drawerColors = if (darkTheme) {
+                        NavigationDrawerItemDefaults.colors()
+                    } else {
+                        NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = lightPrimary,
+                            selectedTextColor = lightPrimary,
+                            unselectedIconColor = lightPrimary,
+                            unselectedTextColor = lightPrimary
+                        )
+                    }
                     items.forEach { (screen, label, icon) ->
                         NavigationDrawerItem(
                             icon = { Icon(icon, contentDescription = null) },
                             label = { Text(label) },
                             selected = currentScreen == screen,
+                            colors = drawerColors,
                             onClick = {
                                 currentScreen = screen
                                 menuOpen = false

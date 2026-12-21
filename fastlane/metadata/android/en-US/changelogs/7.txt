@@ -1,5 +1,5 @@
-- Fixed wake-up reliability: re-sync enabled alarms on launch, call setAlarmClock directly with error logging, foreground broadcast flag, and audible fallback.
-- Fixed Once alarms with old dates jumping to tomorrow.
-- Fixed ringing race condition and scanner buffer churn.
-- New cobalt blue theme with Permissions check, Test alarm, and Alarms Events.
-- Long-press bottom sheet with inline delete confirmation and lighter corner-bracket QR overlay.
+- Re-syncs enabled alarms on launch, schedules true alarm-clock events, and adds an audible fallback notification.
+- Fixed past one-time alarms jumping to tomorrow instead of today when the time is still ahead.
+- Fixed ringing pause timers and smoothed out QR scanning.
+- New cobalt blue theme with Permissions, Test alarm, and scrollable Alarms Events.
+- Simpler alarm cards, long-press bottom sheet, and 1-hour lock.

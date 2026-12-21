@@ -398,9 +398,9 @@ fun SettingsScreen(
             PermissionEntry(
                 title = "Display over other apps",
                 subtitle = if (overlayGranted) {
-                    "On — helps wake locked screens on strict ROMs."
+                    "On — ringing screen can appear over other apps and the lock screen."
                 } else {
-                    "Optional — recommended for itel / Tecno / Infinix."
+                    "Lets the ringing screen pop up over other apps and the lock screen."
                 },
                 icon = Icons.Default.Layers,
                 granted = overlayGranted,
