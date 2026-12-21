@@ -17,8 +17,10 @@ class BootReceiver : BroadcastReceiver() {
         val app = context.applicationContext as WakeTFUApp
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                app.repository.getEnabledAlarms().forEach { alarm ->
-                    AlarmScheduler.scheduleAlarm(app, alarm)
+                runCatching {
+                    app.repository.getEnabledAlarms().forEach { alarm ->
+                        AlarmScheduler.scheduleAlarm(app, alarm)
+                    }
                 }
             } finally {
                 pendingResult.finish()

@@ -62,6 +62,7 @@ fun QrScannerView(
             )
         }
     }
+    val frameBuffers = remember { FrameBuffers() }
 
     LaunchedEffect(boundCamera, torchEnabled) {
         val cam = boundCamera ?: return@LaunchedEffect
@@ -90,7 +91,7 @@ fun QrScannerView(
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
                 if (disposed.get()) return@addListener
-                val provider = providerFuture.get()
+                val provider = runCatching { providerFuture.get() }.getOrNull() ?: return@addListener
                 cameraProvider = provider
 
                 val preview = Preview.Builder().build().also {
@@ -103,7 +104,7 @@ fun QrScannerView(
                 analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                     try {
                         if (!disposed.get()) {
-                            val decoded = decodeQrFrame(imageProxy, reader)
+                            val decoded = decodeQrFrame(imageProxy, reader, frameBuffers)
                             if (!decoded.isNullOrBlank()) {
                                 mainExecutor.execute {
                                     if (!disposed.get()) {
@@ -135,7 +136,33 @@ fun QrScannerView(
     )
 }
 
-private fun decodeQrFrame(imageProxy: ImageProxy, reader: MultiFormatReader): String? {
+/** Reusable scratch arrays owned strictly by the single-threaded camera analyzer. */
+private class FrameBuffers {
+    private var yData = ByteArray(0)
+    private var rowBytes = ByteArray(0)
+    private var rotatedData = ByteArray(0)
+
+    fun ensureY(size: Int): ByteArray {
+        if (yData.size != size) yData = ByteArray(size)
+        return yData
+    }
+
+    fun ensureRow(size: Int): ByteArray {
+        if (rowBytes.size < size) rowBytes = ByteArray(size)
+        return rowBytes
+    }
+
+    fun ensureRotated(size: Int): ByteArray {
+        if (rotatedData.size != size) rotatedData = ByteArray(size)
+        return rotatedData
+    }
+}
+
+private fun decodeQrFrame(
+    imageProxy: ImageProxy,
+    reader: MultiFormatReader,
+    buffers: FrameBuffers
+): String? {
     if (imageProxy.format != ImageFormat.YUV_420_888) return null
     val yPlane = imageProxy.planes.firstOrNull() ?: return null
     val width = imageProxy.width
@@ -144,27 +171,31 @@ private fun decodeQrFrame(imageProxy: ImageProxy, reader: MultiFormatReader): St
     val pixelStride = yPlane.pixelStride
     val buffer = yPlane.buffer
 
-    val yData = ByteArray(width * height)
+    val ySize = width * height
+    val yData = buffers.ensureY(ySize)
     if (pixelStride == 1 && rowStride == width) {
-        buffer.get(yData, 0, yData.size)
+        buffer.get(yData, 0, ySize)
     } else {
-        val rowBytes = ByteArray(rowStride)
+        val rowBytes = buffers.ensureRow(rowStride)
         for (row in 0 until height) {
             buffer.position(row * rowStride)
             val remaining = buffer.remaining().coerceAtMost(rowStride)
             buffer.get(rowBytes, 0, remaining)
             val destOffset = row * width
             if (pixelStride == 1) {
-                System.arraycopy(rowBytes, 0, yData, destOffset, width)
+                System.arraycopy(rowBytes, 0, yData, destOffset, width.coerceAtMost(remaining))
             } else {
                 for (col in 0 until width) {
-                    yData[destOffset + col] = rowBytes[col * pixelStride]
+                    val srcIdx = col * pixelStride
+                    if (srcIdx < remaining) {
+                        yData[destOffset + col] = rowBytes[srcIdx]
+                    }
                 }
             }
         }
     }
 
-    val rotated = rotateYPlane(yData, width, height, imageProxy.imageInfo.rotationDegrees)
+    val rotated = rotateYPlane(yData, width, height, imageProxy.imageInfo.rotationDegrees, buffers)
     val source = PlanarYUVLuminanceSource(
         rotated.data,
         rotated.width,
@@ -184,29 +215,39 @@ private fun decodeQrFrame(imageProxy: ImageProxy, reader: MultiFormatReader): St
 
 private data class RotatedFrame(val data: ByteArray, val width: Int, val height: Int)
 
-private fun rotateYPlane(data: ByteArray, width: Int, height: Int, degrees: Int): RotatedFrame =
+private fun rotateYPlane(
+    data: ByteArray,
+    width: Int,
+    height: Int,
+    degrees: Int,
+    buffers: FrameBuffers
+): RotatedFrame =
     when ((degrees % 360 + 360) % 360) {
         90 -> {
-            val out = ByteArray(data.size)
+            val out = buffers.ensureRotated(data.size)
             for (y in 0 until height) {
+                val rowOffset = y * width
+                val destCol = height - 1 - y
                 for (x in 0 until width) {
-                    out[x * height + (height - 1 - y)] = data[y * width + x]
+                    out[x * height + destCol] = data[rowOffset + x]
                 }
             }
             RotatedFrame(out, height, width)
         }
         180 -> {
-            val out = ByteArray(data.size)
+            val out = buffers.ensureRotated(data.size)
+            val last = data.size - 1
             for (i in data.indices) {
-                out[data.size - 1 - i] = data[i]
+                out[last - i] = data[i]
             }
             RotatedFrame(out, width, height)
         }
         270 -> {
-            val out = ByteArray(data.size)
+            val out = buffers.ensureRotated(data.size)
             for (y in 0 until height) {
+                val rowOffset = y * width
                 for (x in 0 until width) {
-                    out[(width - 1 - x) * height + y] = data[y * width + x]
+                    out[(width - 1 - x) * height + y] = data[rowOffset + x]
                 }
             }
             RotatedFrame(out, height, width)

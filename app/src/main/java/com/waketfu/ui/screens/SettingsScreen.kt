@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,7 +41,6 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -450,15 +451,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
+                            val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                             LeadingCircleBadge(
                                 icon = if (entry.granted) Icons.Default.Check else entry.icon,
                                 containerColor = if (entry.granted) {
-                                    Color(0xFF1A4D33)
+                                    if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
                                 } else {
                                     MaterialTheme.colorScheme.tertiaryContainer
                                 },
                                 contentColor = if (entry.granted) {
-                                    Color(0xFF86EFAC)
+                                    if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
                                 } else {
                                     MaterialTheme.colorScheme.onTertiaryContainer
                                 }
@@ -717,7 +719,12 @@ fun SettingsScreen(
             onDismissRequest = { showEventsDialog = false },
             title = { Text("Recent alarm events") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(max = 280.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = "Next OS alarm: $nextAlarmLabel",
                         style = MaterialTheme.typography.labelMedium,

@@ -72,12 +72,7 @@ class AlarmService : Service() {
 
             ACTION_STOP_RINGING -> {
                 val stoppedId = activeAlarmId
-                isSessionActive = false
-                activeAlarmId = -1L
-                stopPlaybackAndRestoreVolume()
-                AlarmWakeLock.release()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                shutdownService()
                 if (stoppedId > 0L) {
                     AlarmEventLog.record(this, "Stopped #$stoppedId")
                 }
@@ -93,12 +88,7 @@ class AlarmService : Service() {
                 val notificationId = if (alarmId > 0L) alarmId.toInt() + 1000 else FALLBACK_NOTIFICATION_ID
 
                 if (alarmId <= 0L) {
-                    isSessionActive = false
-                    activeAlarmId = -1L
-                    stopPlaybackAndRestoreVolume()
-                    AlarmWakeLock.release()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    shutdownService()
                     return START_NOT_STICKY
                 }
 
@@ -130,12 +120,7 @@ class AlarmService : Service() {
                         if (!isSessionActive || activeAlarmId != alarmId) return@launch
                         if (alarm == null || (!isSnooze && !alarm.enabled)) {
                             AlarmEventLog.record(this@AlarmService, "Cancelled #$alarmId (disabled/deleted)")
-                            isSessionActive = false
-                            activeAlarmId = -1L
-                            stopPlaybackAndRestoreVolume()
-                            AlarmWakeLock.release()
-                            stopForeground(STOP_FOREGROUND_REMOVE)
-                            stopSelf()
+                            shutdownService()
                             return@launch
                         }
                         shouldVibrate = alarm.vibrate
@@ -319,12 +304,20 @@ class AlarmService : Service() {
         }
     }
 
+    private fun shutdownService() {
+        isSessionActive = false
+        activeAlarmId = -1L
+        stopPlaybackAndRestoreVolume()
+        AlarmWakeLock.release()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     private fun stopPlaybackAndRestoreVolume() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
+        val player = mediaPlayer
         mediaPlayer = null
+        runCatching { player?.stop() }
+        runCatching { player?.release() }
         runCatching { vibrator?.cancel() }
         vibrator = null
         abandonAlarmAudioFocus()

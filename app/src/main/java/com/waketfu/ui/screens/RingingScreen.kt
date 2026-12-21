@@ -328,7 +328,7 @@ fun RingingScreen(
                                 torchEnabled = torchEnabled,
                                 onHasFlashUnit = { hasFlashUnit = it },
                                 onQrDetected = { raw ->
-                                    if (!scanMatched) {
+                                    if (!scanMatched && !isDismissing) {
                                         if (MathEquationGenerator.matchesAlarmQr(assignedCode?.payload, raw)) {
                                             scanMessage = null
                                             scanMatched = true
@@ -384,11 +384,13 @@ fun RingingScreen(
                                         }
                                         OutlinedButton(onClick = {
                                             onOpeningSystemSettings()
-                                            context.startActivity(
-                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                    data = Uri.fromParts("package", context.packageName, null)
-                                                }
-                                            )
+                                            runCatching {
+                                                context.startActivity(
+                                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                        data = Uri.fromParts("package", context.packageName, null)
+                                                    }
+                                                )
+                                            }
                                         }) {
                                             Text("App info")
                                         }

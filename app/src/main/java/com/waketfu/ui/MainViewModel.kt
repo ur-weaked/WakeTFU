@@ -103,6 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testRing(alarm: AlarmEntity) {
+        if (alarm.id <= 0L) return
         val intent = Intent(app, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarm.id)
@@ -112,7 +113,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(AlarmScheduler.EXTRA_MINUTE, alarm.minute)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, alarm.vibrate)
         }
-        ContextCompat.startForegroundService(app, intent)
+        runCatching { ContextCompat.startForegroundService(app, intent) }
     }
 
     fun addQrCode(name: String, payload: String) {

@@ -74,7 +74,7 @@ object AlarmScheduler {
             minute = target.minute,
             vibrate = vibrate
         )
-        AlarmEventLog.record(context, "Snoozed #${alarmId} for ${minutes.coerceAtLeast(1)}m")
+        AlarmEventLog.record(context, "Snoozed #$alarmId for ${minutes.coerceAtLeast(1)}m")
     }
 
     fun cancelAlarm(context: Context, alarmId: Long) {
@@ -129,7 +129,9 @@ object AlarmScheduler {
             }.isSuccess
             if (ok) return true
         }
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+        runCatching {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+        }
         return false
     }
 

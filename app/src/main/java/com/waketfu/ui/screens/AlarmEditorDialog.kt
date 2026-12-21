@@ -103,7 +103,10 @@ fun AlarmEditorDialog(
     var repeatMode by remember { mutableStateOf(initialAlarm.repeatModeEnum()) }
     var selectedDays by remember { mutableStateOf(initialAlarm.daysList().toSet()) }
     var intervalDays by remember { mutableIntStateOf(initialAlarm.intervalDays.coerceIn(2, 365)) }
-    var anchorEpochDay by remember { mutableStateOf(initialAlarm.anchorEpochDay) }
+    val initialAnchorEpochDay = remember(initialAlarm.anchorEpochDay) {
+        initialAlarm.anchorEpochDay ?: LocalDate.now().toEpochDay()
+    }
+    var anchorEpochDay by remember { mutableStateOf(initialAnchorEpochDay) }
     var showStartDatePicker by remember { mutableStateOf(false) }
     var assignedCodeId by remember { mutableStateOf(initialAlarm.assignedCodeId) }
     var emergencyExitMode by remember { mutableStateOf(initialAlarm.emergencyExitEnum()) }
@@ -111,24 +114,6 @@ fun AlarmEditorDialog(
     var vibrate by remember { mutableStateOf(initialAlarm.vibrate) }
     var qrExpanded by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
-
-    val anchorLabel = remember(anchorEpochDay) {
-        val date = LocalDate.ofEpochDay(anchorEpochDay)
-        val today = LocalDate.now()
-        val fmt = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
-        when (date) {
-            today -> "Today (${date.format(fmt)})"
-            today.plusDays(1) -> "Tomorrow (${date.format(fmt)})"
-            today.minusDays(1) -> "Yesterday (${date.format(fmt)})"
-            else -> {
-                if (date.year != today.year) {
-                    date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
-                } else {
-                    date.format(fmt)
-                }
-            }
-        }
-    }
 
     val draft = initialAlarm.copy(
         label = label,
@@ -145,14 +130,14 @@ fun AlarmEditorDialog(
     )
 
     val canSave = repeatMode != RepeatMode.DAYS || selectedDays.isNotEmpty()
-    val isDirty = remember(draft, initialAlarm) {
+    val isDirty = remember(draft, initialAlarm, initialAnchorEpochDay) {
         draft.label.trim() != initialAlarm.label.trim() ||
             draft.hour != initialAlarm.hour ||
             draft.minute != initialAlarm.minute ||
             draft.repeatMode != initialAlarm.repeatMode ||
             draft.daysOfWeekCsv != initialAlarm.daysList().joinToString(",") ||
             draft.intervalDays != initialAlarm.intervalDays.coerceIn(2, 365) ||
-            draft.anchorEpochDay != initialAlarm.anchorEpochDay ||
+            draft.anchorEpochDay != initialAnchorEpochDay ||
             draft.assignedCodeId != initialAlarm.assignedCodeId ||
             draft.emergencyExitMode != initialAlarm.emergencyExitMode ||
             draft.snoozeEnabled != initialAlarm.snoozeEnabled ||

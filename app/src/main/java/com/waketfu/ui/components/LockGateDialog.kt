@@ -81,6 +81,7 @@ fun LockGateDialog(
 
     var mode by remember { mutableStateOf(LockVerifyMode.QR) }
     var matched by remember { mutableStateOf(false) }
+    var verified by remember { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
 
     var hasCameraPermission by remember {
@@ -113,9 +114,12 @@ fun LockGateDialog(
     var mathError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(matched) {
-        if (matched) {
+        if (matched && !verified) {
             delay(280L)
-            onVerified()
+            if (!verified) {
+                verified = true
+                onVerified()
+            }
         }
     }
 
@@ -207,11 +211,13 @@ fun LockGateDialog(
                                         Text("Allow")
                                     }
                                     OutlinedButton(onClick = {
-                                        context.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                data = Uri.fromParts("package", context.packageName, null)
-                                            }
-                                        )
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                    data = Uri.fromParts("package", context.packageName, null)
+                                                }
+                                            )
+                                        }
                                     }) {
                                         Text("App info", color = Color.White)
                                     }
@@ -259,11 +265,14 @@ fun LockGateDialog(
                             }
                             Button(
                                 modifier = Modifier.fillMaxWidth(),
+                                enabled = !verified,
                                 onClick = {
+                                    if (verified) return@Button
                                     val parsed = answerInput.trim().replace('−', '-').toIntOrNull()
                                     if (parsed == current.answer) {
                                         answerInput = ""
                                         if (eqIndex + 1 >= equations.size) {
+                                            verified = true
                                             onVerified()
                                         } else {
                                             eqIndex += 1

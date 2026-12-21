@@ -16,6 +16,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,8 +37,8 @@ class AlarmActivity : ComponentActivity() {
     private var focusLockActive = false
     private var leavingForSystemPrompt = false
     private var isRinging = true
-    private var currentAlarmId = -1L
-    private var currentIsTest = false
+    private var currentAlarmId by mutableLongStateOf(-1L)
+    private var currentIsTest by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -46,7 +48,6 @@ class AlarmActivity : ComponentActivity() {
         val app = application as WakeTFUApp
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
-        val isTest = currentIsTest
 
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -83,31 +84,39 @@ class AlarmActivity : ComponentActivity() {
                 BackHandler(enabled = true) {
                     // Prevent accidental back dismissal while ringing
                 }
-                RingingScreen(
-                    alarm = alarm,
-                    assignedCode = assignedCode,
-                    mathSettings = settings.mathSettings,
-                    use24HourFormat = settings.use24HourFormat,
-                    onPauseRinging = { sendServiceAction(AlarmService.ACTION_PAUSE_RINGING) },
-                    onResumeRinging = { sendServiceAction(AlarmService.ACTION_RESUME_RINGING) },
-                    onDismiss = {
-                        completeAlarm(isTest = isTest, alarm = alarm)
-                    },
-                    onSnooze = {
-                        val loaded = alarm
-                        if (loaded != null && loaded.snoozeEnabled) {
-                            AlarmScheduler.scheduleSnooze(this, loaded.id, loaded.snoozeMinutes)
-                            stopServiceAndFinish()
+                key(currentAlarmId) {
+                    RingingScreen(
+                        alarm = alarm,
+                        assignedCode = assignedCode,
+                        mathSettings = settings.mathSettings,
+                        use24HourFormat = settings.use24HourFormat,
+                        onPauseRinging = { sendServiceAction(AlarmService.ACTION_PAUSE_RINGING) },
+                        onResumeRinging = { sendServiceAction(AlarmService.ACTION_RESUME_RINGING) },
+                        onDismiss = {
+                            completeAlarm(isTest = currentIsTest, alarm = alarm)
+                        },
+                        onSnooze = {
+                            val loaded = alarm
+                            if (loaded != null && loaded.snoozeEnabled) {
+                                AlarmScheduler.scheduleSnooze(
+                                    context = this,
+                                    alarmId = loaded.id,
+                                    minutes = loaded.snoozeMinutes,
+                                    label = loaded.label.ifBlank { "WakeTFU!" },
+                                    vibrate = loaded.vibrate
+                                )
+                                stopServiceAndFinish()
+                            }
+                        },
+                        onOpeningSystemSettings = { leavingForSystemPrompt = true },
+                        onRequestCameraPermission = { launchPrompt ->
+                            requestUnlockedThen(launchPrompt)
+                        },
+                        onPermissionPromptFinished = {
+                            leavingForSystemPrompt = false
                         }
-                    },
-                    onOpeningSystemSettings = { leavingForSystemPrompt = true },
-                    onRequestCameraPermission = { launchPrompt ->
-                        requestUnlockedThen(launchPrompt)
-                    },
-                    onPermissionPromptFinished = {
-                        leavingForSystemPrompt = false
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -172,7 +181,9 @@ class AlarmActivity : ComponentActivity() {
     }
 
     private fun sendServiceAction(action: String) {
-        startService(Intent(this, AlarmService::class.java).apply { this.action = action })
+        runCatching {
+            startService(Intent(this, AlarmService::class.java).apply { this.action = action })
+        }
     }
 
     private fun completeAlarm(isTest: Boolean, alarm: AlarmEntity?) {
