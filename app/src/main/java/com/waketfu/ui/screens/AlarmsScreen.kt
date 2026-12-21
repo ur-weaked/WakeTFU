@@ -1,5 +1,10 @@
 package com.waketfu.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,17 +27,20 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +74,7 @@ private data class PendingLockedAction(
     val action: () -> Unit
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun AlarmsScreen(
     alarms: List<AlarmEntity>,
@@ -89,7 +98,7 @@ fun AlarmsScreen(
     }
 
     var menuAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
-    var deleteConfirmAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
+    var confirmingDelete by remember { mutableStateOf(false) }
     var lockedAction by remember { mutableStateOf<PendingLockedAction?>(null) }
 
     val nextEntry = remember(alarms, now) {
@@ -418,148 +427,211 @@ fun AlarmsScreen(
 
     // Long-press action menu dialog
     menuAlarm?.let { target ->
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val canSkip = target.enabled && target.repeatModeEnum() != RepeatMode.ONCE
         val itemCount = (if (canSkip) 1 else 0) + 2
         val (t, p) = formatClock(target.hour, target.minute, use24HourFormat)
         val titleText = "$t${if (p.isNotEmpty()) " $p" else ""}${if (target.label.isNotBlank()) " · ${target.label}" else ""}"
 
-        AlertDialog(
-            onDismissRequest = { menuAlarm = null },
-            title = { Text(titleText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    var idx = 0
-                    if (canSkip) {
-                        val rowShape = groupedItemShape(idx++, itemCount, outerRadius = 20.dp, innerRadius = 5.dp)
-                        Surface(
-                            shape = rowShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            onClick = {
-                                menuAlarm = null
-                                runGuarded(target, if (target.skipEpochDay != null) "undo skip on" else "skip") {
-                                    onSkipNext(target)
+        ModalBottomSheet(
+            onDismissRequest = {
+                menuAlarm = null
+                confirmingDelete = false
+            },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            dragHandle = { BottomSheetDefaults.DragHandle() }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (confirmingDelete) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    }
+                ) {
+                    Text(
+                        text = if (confirmingDelete) "Delete alarm?" else titleText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (confirmingDelete) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                    )
+                }
+
+                AnimatedContent(
+                    targetState = confirmingDelete,
+                    transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                    label = "sheet_content"
+                ) { isDeleting ->
+                    if (!isDeleting) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            var idx = 0
+                            if (canSkip) {
+                                val rowShape = groupedItemShape(idx++, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
+                                Surface(
+                                    shape = rowShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    onClick = {
+                                        menuAlarm = null
+                                        confirmingDelete = false
+                                        runGuarded(target, if (target.skipEpochDay != null) "undo skip on" else "skip") {
+                                            onSkipNext(target)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (target.skipEpochDay != null) "Undo skip next alarm" else "Skip next alarm",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        LeadingCircleBadge(
+                                            icon = Icons.Default.SkipNext,
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            size = 38.dp,
+                                            iconSize = 18.dp
+                                        )
+                                    }
                                 }
-                            },
+                            }
+
+                            val copyShape = groupedItemShape(idx++, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
+                            Surface(
+                                shape = copyShape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                onClick = {
+                                    menuAlarm = null
+                                    confirmingDelete = false
+                                    onDuplicateAlarm(target)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Copy alarm",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    LeadingCircleBadge(
+                                        icon = Icons.Default.ContentCopy,
+                                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        size = 38.dp,
+                                        iconSize = 18.dp
+                                    )
+                                }
+                            }
+
+                            val deleteShape = groupedItemShape(idx, itemCount, outerRadius = 22.dp, innerRadius = 6.dp)
+                            Surface(
+                                shape = deleteShape,
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                onClick = { confirmingDelete = true },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Delete alarm",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                    LeadingCircleBadge(
+                                        icon = Icons.Default.Delete,
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                        size = 38.dp,
+                                        iconSize = 18.dp
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Inline delete confirmation inside the bottom sheet (no Undo snackbar)
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
                             ) {
-                                LeadingCircleBadge(
-                                    icon = Icons.Default.SkipNext,
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    size = 38.dp,
-                                    iconSize = 18.dp
-                                )
                                 Text(
-                                    text = if (target.skipEpochDay != null) "Undo skip next alarm" else "Skip next alarm",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
+                                    text = "Remove $titleText permanently? This can't be undone.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    TextButton(
+                                        onClick = { confirmingDelete = false },
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Text("Cancel")
+                                    }
+                                    Button(
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError
+                                        ),
+                                        onClick = {
+                                            menuAlarm = null
+                                            confirmingDelete = false
+                                            runGuarded(target, "delete") { onDeleteAlarm(target) }
+                                        },
+                                        modifier = Modifier.weight(1f).height(46.dp)
+                                    ) {
+                                        Text("Delete")
+                                    }
+                                }
                             }
                         }
                     }
-
-                    val copyShape = groupedItemShape(idx++, itemCount, outerRadius = 20.dp, innerRadius = 5.dp)
-                    Surface(
-                        shape = copyShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onClick = {
-                            menuAlarm = null
-                            onDuplicateAlarm(target)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            LeadingCircleBadge(
-                                icon = Icons.Default.ContentCopy,
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                size = 38.dp,
-                                iconSize = 18.dp
-                            )
-                            Text(
-                                text = "Copy alarm",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                    }
-
-                    val deleteShape = groupedItemShape(idx, itemCount, outerRadius = 20.dp, innerRadius = 5.dp)
-                    Surface(
-                        shape = deleteShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        onClick = {
-                            menuAlarm = null
-                            deleteConfirmAlarm = target
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            LeadingCircleBadge(
-                                icon = Icons.Default.Delete,
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                size = 38.dp,
-                                iconSize = 18.dp
-                            )
-                            Text(
-                                text = "Delete alarm",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { menuAlarm = null }) { Text("Close") }
-            }
-        )
-    }
-
-    // Confirmation dialog before deleting (no Undo snackbar)
-    deleteConfirmAlarm?.let { target ->
-        val (t, p) = formatClock(target.hour, target.minute, use24HourFormat)
-        val nameText = "$t${if (p.isNotEmpty()) " $p" else ""}${if (target.label.isNotBlank()) " (${target.label})" else ""}"
-        AlertDialog(
-            onDismissRequest = { deleteConfirmAlarm = null },
-            title = { Text("Delete alarm?") },
-            text = { Text("Remove $nameText permanently?") },
-            confirmButton = {
-                Button(
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
-                    ),
-                    onClick = {
-                        deleteConfirmAlarm = null
-                        runGuarded(target, "delete") { onDeleteAlarm(target) }
-                    }
-                ) {
-                    Text("Delete")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmAlarm = null }) {
-                    Text("Cancel")
                 }
             }
-        )
+        }
     }
 
     // 1-hour lock gate requiring QR scan or emergency exit

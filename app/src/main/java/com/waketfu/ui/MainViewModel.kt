@@ -42,6 +42,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val settings: StateFlow<AppSettings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    init {
+        rescheduleAllEnabled()
+    }
+
+    private fun rescheduleAllEnabled() {
+        viewModelScope.launch {
+            val today = LocalDate.now().toEpochDay()
+            runCatching {
+                repository.getEnabledAlarms().forEach { alarm ->
+                    val normalized = if (alarm.repeatModeEnum() == RepeatMode.ONCE && alarm.anchorEpochDay != today) {
+                        alarm.copy(anchorEpochDay = today).also { repository.saveAlarm(it) }
+                    } else {
+                        alarm
+                    }
+                    AlarmScheduler.scheduleAlarm(app, normalized)
+                }
+            }
+        }
+    }
+
     fun saveAlarm(alarm: AlarmEntity) {
         viewModelScope.launch {
             val today = LocalDate.now().toEpochDay()

@@ -18,9 +18,16 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 runCatching {
-                    app.repository.getEnabledAlarms().forEach { alarm ->
+                    val alarms = app.repository.getEnabledAlarms()
+                    alarms.forEach { alarm ->
                         AlarmScheduler.scheduleAlarm(app, alarm)
                     }
+                    AlarmEventLog.record(
+                        app,
+                        "Rescheduled ${alarms.size} alarm(s) (${action.substringAfterLast('.')})"
+                    )
+                }.onFailure { err ->
+                    AlarmEventLog.record(app, "Boot reschedule failed: ${err.javaClass.simpleName}")
                 }
             } finally {
                 pendingResult.finish()

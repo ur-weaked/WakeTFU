@@ -567,7 +567,7 @@ fun SettingsScreen(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Recent alarm events",
+                                text = "Alarms Events",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -723,7 +723,7 @@ fun SettingsScreen(
     if (showEventsDialog) {
         AlertDialog(
             onDismissRequest = { showEventsDialog = false },
-            title = { Text("Recent alarm events") },
+            title = { Text("Alarms Events") },
             text = {
                 Column(
                     modifier = Modifier
