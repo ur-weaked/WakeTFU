@@ -160,7 +160,7 @@ fun SettingsScreen(
         nm.isNotificationPolicyAccessGranted
     }
     val nextSystemAlarm = remember(context, refreshTick, alarms) {
-        AlarmScheduler.getNextSystemAlarmMillis(context)
+        AlarmScheduler.getNextSystemAlarmInfo(context)
     }
     val eventLog = remember(context, refreshTick, showEventsDialog) {
         AlarmEventLog.readAll(context)
@@ -287,9 +287,15 @@ fun SettingsScreen(
     val grantedCount = permissions.count { it.granted }
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
-    val nextAlarmLabel = nextSystemAlarm?.let { millis ->
+    val nextAlarmLabel = nextSystemAlarm?.let { (millis, ownerPkg) ->
         val fmt = DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm", Locale.getDefault())
-        fmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+        val timeText = fmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+        val owner = when (ownerPkg) {
+            context.packageName -> "WakeTFU!"
+            null -> "unknown app"
+            else -> ownerPkg
+        }
+        "$timeText ($owner)"
     } ?: "No alarm registered with Android"
 
     Column(

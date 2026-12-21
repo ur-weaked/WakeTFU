@@ -44,9 +44,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun saveAlarm(alarm: AlarmEntity) {
         viewModelScope.launch {
+            val today = LocalDate.now().toEpochDay()
             val normalized = alarm.copy(
                 label = alarm.label.trim(),
-                anchorEpochDay = alarm.anchorEpochDay ?: LocalDate.now().toEpochDay(),
+                anchorEpochDay = if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
+                    today
+                } else {
+                    alarm.anchorEpochDay ?: today
+                },
                 intervalDays = alarm.intervalDays.coerceIn(2, 365),
                 skipEpochDay = null
             )
@@ -60,7 +65,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.setAlarmEnabled(alarm.id, enabled)
             if (enabled) {
-                AlarmScheduler.scheduleAlarm(app, alarm.copy(enabled = true))
+                val updated = if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
+                    val today = LocalDate.now().toEpochDay()
+                    alarm.copy(enabled = true, anchorEpochDay = today, skipEpochDay = null)
+                } else {
+                    alarm.copy(enabled = true)
+                }
+                if (updated.repeatModeEnum() == RepeatMode.ONCE) {
+                    repository.saveAlarm(updated)
+                }
+                AlarmScheduler.scheduleAlarm(app, updated)
             } else {
                 AlarmScheduler.cancelAlarm(app, alarm.id)
             }

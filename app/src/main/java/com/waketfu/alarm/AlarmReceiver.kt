@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.waketfu.R
@@ -53,13 +55,27 @@ class AlarmReceiver : BroadcastReceiver() {
     private fun postFallbackNotification(context: Context, alarmId: Long, label: String) {
         runCatching {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val fallbackChannelId = "waketfu_fallback_alarm_channel"
+            val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
             val channel = NotificationChannel(
-                AlarmService.CHANNEL_ID,
-                context.getString(R.string.alarm_channel_name),
+                fallbackChannelId,
+                "Fallback alarm alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 description = context.getString(R.string.alarm_channel_description)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+                enableVibration(true)
+                if (alarmSound != null) {
+                    setSound(
+                        alarmSound,
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                }
             }
             manager.createNotificationChannel(channel)
 
@@ -77,7 +93,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val notification = NotificationCompat.Builder(context, AlarmService.CHANNEL_ID)
+            val notification = NotificationCompat.Builder(context, fallbackChannelId)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
                 .setContentTitle(label)
                 .setContentText("Tap to open alarm")

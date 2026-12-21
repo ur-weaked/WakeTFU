@@ -27,8 +27,7 @@ object AlarmScheduleCalculator {
 
         return when (alarm.repeatModeEnum()) {
             RepeatMode.ONCE -> {
-                val baseDate = alarm.anchorEpochDay?.let(LocalDate::ofEpochDay) ?: today
-                var candidate = ZonedDateTime.of(baseDate, alarmTime, now.zone)
+                var candidate = ZonedDateTime.of(today, alarmTime, now.zone)
                 if (!candidate.isAfter(now)) {
                     candidate = ZonedDateTime.of(today.plusDays(1), alarmTime, now.zone)
                 }

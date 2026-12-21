@@ -97,4 +97,23 @@ class AlarmScheduleCalculatorTest {
             AlarmEntity(repeatMode = RepeatMode.INTERVAL.name, intervalDays = 3)
         ))
     }
+
+    @Test
+    fun onceAlarmWithStalePastAnchorStillSchedulesForToday() {
+        val yesterday = LocalDate.of(2026, 12, 19)
+        val alarm = AlarmEntity(
+            id = 5L,
+            hour = 19,
+            minute = 16,
+            enabled = true,
+            repeatMode = RepeatMode.ONCE.name,
+            anchorEpochDay = yesterday.toEpochDay()
+        )
+        val now = ZonedDateTime.of(2026, 12, 20, 18, 0, 0, 0, zone)
+        val next = AlarmScheduleCalculator.getNextOccurrence(alarm, now)
+        assertNotNull(next)
+        assertEquals(LocalDate.of(2026, 12, 20), next!!.toLocalDate())
+        assertEquals(19, next.hour)
+        assertEquals(16, next.minute)
+    }
 }

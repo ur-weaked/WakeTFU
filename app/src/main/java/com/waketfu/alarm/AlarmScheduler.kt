@@ -48,9 +48,17 @@ object AlarmScheduler {
             vibrate = alarm.vibrate
         )
         val whenText = shortFmt.format(Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault()))
+        val osInfo = getNextSystemAlarmInfo(context)
+        val osSummary = if (osInfo != null) {
+            val osTime = shortFmt.format(Instant.ofEpochMilli(osInfo.first).atZone(ZoneId.systemDefault()))
+            val owner = if (osInfo.second == context.packageName) "WakeTFU!" else osInfo.second ?: "unknown"
+            "os=$osTime ($owner)"
+        } else {
+            "os=none"
+        }
         AlarmEventLog.record(
             context,
-            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock" else "fallback"})"
+            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock" else "fallback"}, $osSummary)"
         )
         return triggerMillis
     }
@@ -84,9 +92,12 @@ object AlarmScheduler {
         manager.cancel(buildReceiverIntent(context, alarmId, isSnooze = true))
     }
 
-    fun getNextSystemAlarmMillis(context: Context): Long? = runCatching {
+    fun getNextSystemAlarmMillis(context: Context): Long? = getNextSystemAlarmInfo(context)?.first
+
+    fun getNextSystemAlarmInfo(context: Context): Pair<Long, String?>? = runCatching {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        manager.nextAlarmClock?.triggerTime
+        val info = manager.nextAlarmClock ?: return@runCatching null
+        info.triggerTime to info.showIntent?.creatorPackage
     }.getOrNull()
 
     private fun setExactAlarm(
@@ -117,20 +128,26 @@ object AlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val exactError = runCatching {
+            manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showIntent), operation)
+        }.exceptionOrNull()
+        if (exactError == null) return true
+
         val canUseExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            manager.canScheduleExactAlarms()
+            runCatching { manager.canScheduleExactAlarms() }.getOrDefault(false)
         } else {
             true
         }
+        AlarmEventLog.record(
+            context,
+            "setAlarmClock failed #$alarmId (canExact=$canUseExact): ${exactError.javaClass.simpleName}"
+        )
 
-        if (canUseExact) {
-            val ok = runCatching {
-                manager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerMillis, showIntent), operation)
-            }.isSuccess
-            if (ok) return true
-        }
-        runCatching {
+        val fallbackError = runCatching {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerMillis, operation)
+        }.exceptionOrNull()
+        if (fallbackError != null) {
+            AlarmEventLog.record(context, "Fallback failed #$alarmId: ${fallbackError.javaClass.simpleName}")
         }
         return false
     }
@@ -147,6 +164,7 @@ object AlarmScheduler {
     ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = if (isSnooze) "com.waketfu.ACTION_SNOOZE_FIRE" else "com.waketfu.ACTION_ALARM_FIRE"
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
             putExtra(EXTRA_LABEL, label)
