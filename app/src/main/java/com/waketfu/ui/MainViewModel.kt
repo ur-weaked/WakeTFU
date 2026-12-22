@@ -149,6 +149,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             putExtra(AlarmScheduler.EXTRA_HOUR, alarm.hour)
             putExtra(AlarmScheduler.EXTRA_MINUTE, alarm.minute)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, alarm.vibrate)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, alarm.snoozeEnabled)
         }
         runCatching { ContextCompat.startForegroundService(app, intent) }
     }

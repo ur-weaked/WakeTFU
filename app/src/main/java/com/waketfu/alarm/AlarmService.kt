@@ -108,6 +108,7 @@ class AlarmService : Service() {
         val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
         val bundledLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
         val bundledVibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val bundledSnoozeEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
         val notificationId = if (alarmId > 0L) alarmId.toInt() + 1000 else FALLBACK_NOTIFICATION_ID
 
@@ -120,7 +121,12 @@ class AlarmService : Service() {
         AlarmWakeLock.acquire(this)
         startForegroundSafe(
             notificationId,
-            buildNotification(alarmId = alarmId, label = bundledLabel, isTest = isTest)
+            buildNotification(
+                alarmId = alarmId,
+                label = bundledLabel,
+                isTest = isTest,
+                snoozeEnabled = bundledSnoozeEnabled
+            )
         )
 
         val nowMillis = System.currentTimeMillis()
@@ -153,6 +159,7 @@ class AlarmService : Service() {
                                 isTest = isTest,
                                 bundledLabel = bundledLabel,
                                 bundledVibrate = bundledVibrate,
+                                bundledSnoozeEnabled = bundledSnoozeEnabled,
                                 notificationId = notificationId
                             )
                         } finally {
@@ -167,6 +174,7 @@ class AlarmService : Service() {
                         isTest = isTest,
                         bundledLabel = bundledLabel,
                         bundledVibrate = bundledVibrate,
+                        bundledSnoozeEnabled = bundledSnoozeEnabled,
                         notificationId = notificationId
                     )
                 }
@@ -180,6 +188,7 @@ class AlarmService : Service() {
         isTest: Boolean,
         bundledLabel: String,
         bundledVibrate: Boolean,
+        bundledSnoozeEnabled: Boolean,
         notificationId: Int
     ) {
         isSessionActive = true
@@ -219,9 +228,17 @@ class AlarmService : Service() {
                 }
                 shouldVibrate = alarm.vibrate
                 val title = alarm.label.ifBlank { "WakeTFU!" }
-                if (title != bundledLabel) {
+                if (title != bundledLabel || alarm.snoozeEnabled != bundledSnoozeEnabled) {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                    manager.notify(notificationId, buildNotification(alarmId, title, isTest = false))
+                    manager.notify(
+                        notificationId,
+                        buildNotification(
+                            alarmId = alarmId,
+                            label = title,
+                            isTest = false,
+                            snoozeEnabled = alarm.snoozeEnabled
+                        )
+                    )
                 }
             }
         }
@@ -452,7 +469,12 @@ class AlarmService : Service() {
         }
     }
 
-    private fun buildNotification(alarmId: Long, label: String, isTest: Boolean): Notification {
+    private fun buildNotification(
+        alarmId: Long,
+        label: String,
+        isTest: Boolean,
+        snoozeEnabled: Boolean
+    ): Notification {
         val fullScreenIntent = Intent(this, AlarmActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -473,7 +495,7 @@ class AlarmService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notif)
             .setContentTitle(if (isTest) "Test · $label" else label)
-            .setContentText("Tap to open alarm and scan QR to stop")
+            .setContentText(AlarmNotifications.formatRingingBannerText(snoozeEnabled))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)

@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import com.waketfu.MainActivity
 import com.waketfu.data.AlarmEntity
+import com.waketfu.data.SettingsStore
 import com.waketfu.domain.AlarmScheduleCalculator
 import java.time.Instant
 import java.time.ZoneId
@@ -22,12 +23,14 @@ object AlarmScheduler {
     const val EXTRA_HOUR = "extra_hour"
     const val EXTRA_MINUTE = "extra_minute"
     const val EXTRA_VIBRATE = "extra_vibrate"
+    const val EXTRA_SNOOZE_ENABLED = "extra_snooze_enabled"
     const val EXTRA_SCHEDULED_AT_MILLIS = "extra_scheduled_at_millis"
 
     const val ACTION_UPCOMING_REMINDER = "com.waketfu.ACTION_UPCOMING_REMINDER"
     const val ACTION_CANCEL_SNOOZE = "com.waketfu.ACTION_CANCEL_SNOOZE"
 
-    private val shortFmt = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
+    private val shortFmt24 = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
+    private val shortFmt12 = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.getDefault())
 
     fun scheduleAlarm(context: Context, alarm: AlarmEntity, now: ZonedDateTime = ZonedDateTime.now()): Long? {
         if (!alarm.enabled || alarm.id <= 0L) {
@@ -39,24 +42,26 @@ object AlarmScheduler {
             return null
         }
         val triggerMillis = next.toInstant().toEpochMilli()
-        val label = alarm.label.ifBlank { "WakeTFU!" }
+        val rawLabel = alarm.label.trim()
         val exactUsed = setExactAlarm(
             context = context,
             alarmId = alarm.id,
             triggerMillis = triggerMillis,
             isSnooze = false,
-            label = label,
+            label = rawLabel.ifBlank { "WakeTFU!" },
             hour = alarm.hour,
             minute = alarm.minute,
-            vibrate = alarm.vibrate
+            vibrate = alarm.vibrate,
+            snoozeEnabled = alarm.snoozeEnabled
         )
         syncUpcomingReminder(
             context = context,
             alarmId = alarm.id,
-            label = label,
+            label = rawLabel,
             triggerMillis = triggerMillis,
             nowMillis = System.currentTimeMillis()
         )
+        val shortFmt = if (SettingsStore.readUse24HourFormat(context)) shortFmt24 else shortFmt12
         val whenText = shortFmt.format(Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault()))
         val osInfo = getNextSystemAlarmInfo(context)
         val osSummary = if (osInfo != null) {
@@ -94,7 +99,8 @@ object AlarmScheduler {
             label = displayLabel,
             hour = target.hour,
             minute = target.minute,
-            vibrate = vibrate
+            vibrate = vibrate,
+            snoozeEnabled = true
         )
         AlarmNotifications.showSnoozeNotification(
             context = context,
@@ -239,7 +245,8 @@ object AlarmScheduler {
         label: String = "WakeTFU!",
         hour: Int = 4,
         minute: Int = 0,
-        vibrate: Boolean = true
+        vibrate: Boolean = true,
+        snoozeEnabled: Boolean = false
     ): Boolean {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         // Ensure no stale legacy getForegroundService PendingIntent remains armed for this alarm.
@@ -253,7 +260,8 @@ object AlarmScheduler {
             label = label,
             hour = hour,
             minute = minute,
-            vibrate = vibrate
+            vibrate = vibrate,
+            snoozeEnabled = snoozeEnabled
         )
         val showIntent = PendingIntent.getActivity(
             context,
@@ -294,7 +302,8 @@ object AlarmScheduler {
         label: String = "WakeTFU!",
         hour: Int = 4,
         minute: Int = 0,
-        vibrate: Boolean = true
+        vibrate: Boolean = true,
+        snoozeEnabled: Boolean = false
     ): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
@@ -305,6 +314,7 @@ object AlarmScheduler {
             putExtra(EXTRA_HOUR, hour)
             putExtra(EXTRA_MINUTE, minute)
             putExtra(EXTRA_VIBRATE, vibrate)
+            putExtra(EXTRA_SNOOZE_ENABLED, snoozeEnabled)
             putExtra(EXTRA_SCHEDULED_AT_MILLIS, triggerMillis)
         }
         return PendingIntent.getBroadcast(

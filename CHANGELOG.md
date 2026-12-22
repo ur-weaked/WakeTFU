@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.6-beta (versionCode 14)
+
+### Changed
+- **Updated status bar icon:** Replaced the generic clock icon with a clean monochrome silhouette matching the WakeTFU! logo.
+- **Cleaner upcoming alarm notification:** Shows **Upcoming Alarm** as the title with the label and time (or just the time when blank) underneath, and moved the reminder window to **30 minutes** before an alarm rings.
+- **Consistent 12/24-hour time format:** Upcoming reminders, snooze notifications, and event timestamps now follow your app's 12/24-hour setting.
+- **Shorter ringing banner text:** Displays **Tap to stop or snooze** when snooze is enabled on that alarm, or **Tap to stop** when snooze is off.
+- **Wider emergency math exit placement:** The subtle calculator icon can now appear across a much wider area above and below the center controls instead of only the top and bottom edges.
+
+### Improved
+- **Stricter offline privacy:** Explicitly removes network-state access and disables automatic cloud backup in the app manifest.
+
 ## 0.3.4-beta.2 (versionCode 13)
 
 ### Added

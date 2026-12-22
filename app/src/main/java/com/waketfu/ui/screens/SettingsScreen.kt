@@ -451,7 +451,8 @@ fun SettingsScreen(
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
     val nextAlarmLabel = nextSystemAlarm?.let { (millis, ownerPkg) ->
-        val fmt = DateTimeFormatter.ofPattern("EEE, MMM d · HH:mm", Locale.getDefault())
+        val pattern = if (settings.use24HourFormat) "EEE, MMM d · HH:mm" else "EEE, MMM d · h:mm a"
+        val fmt = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
         val timeText = fmt.format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
         val owner = when (ownerPkg) {
             context.packageName -> "WakeTFU!"

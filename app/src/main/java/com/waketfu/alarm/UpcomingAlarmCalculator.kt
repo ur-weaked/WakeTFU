@@ -1,10 +1,10 @@
 package com.waketfu.alarm
 
 /**
- * Pure decision logic for when to display the 1-hour upcoming alarm notification.
+ * Pure decision and formatting logic for the 30-minute upcoming alarm notification.
  */
 object UpcomingAlarmCalculator {
-    const val LEAD_TIME_MILLIS = 60 * 60 * 1000L
+    const val LEAD_TIME_MILLIS = 30 * 60 * 1000L
 
     sealed interface Action {
         data class Schedule(val notifyAtMillis: Long) : Action
@@ -20,5 +20,10 @@ object UpcomingAlarmCalculator {
         } else {
             Action.Schedule(notifyAtMillis = triggerMillis - LEAD_TIME_MILLIS)
         }
+    }
+
+    fun formatSubtext(label: String, timeText: String): String {
+        val trimmed = label.trim()
+        return if (trimmed.isNotEmpty()) "$trimmed • $timeText" else timeText
     }
 }

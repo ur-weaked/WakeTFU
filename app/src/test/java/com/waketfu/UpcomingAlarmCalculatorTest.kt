@@ -6,22 +6,27 @@ import org.junit.Test
 
 class UpcomingAlarmCalculatorTest {
     private val now = 1_700_000_000_000L
-    private val oneHour = UpcomingAlarmCalculator.LEAD_TIME_MILLIS
+    private val leadTime = UpcomingAlarmCalculator.LEAD_TIME_MILLIS
 
     @Test
-    fun schedulesOneHourBeforeWhenMoreThanHourAway() {
-        val trigger = now + 2 * oneHour + 15 * 60_000L
+    fun leadTimeIsThirtyMinutes() {
+        assertEquals(30 * 60 * 1000L, leadTime)
+    }
+
+    @Test
+    fun schedulesThirtyMinutesBeforeWhenMoreThanHalfHourAway() {
+        val trigger = now + 2 * leadTime + 15 * 60_000L
         assertEquals(
-            UpcomingAlarmCalculator.Action.Schedule(notifyAtMillis = trigger - oneHour),
+            UpcomingAlarmCalculator.Action.Schedule(notifyAtMillis = trigger - leadTime),
             UpcomingAlarmCalculator.decide(trigger, now)
         )
     }
 
     @Test
-    fun showsImmediatelyWhenWithinOneHour() {
+    fun showsImmediatelyWhenWithinThirtyMinutes() {
         assertEquals(
             UpcomingAlarmCalculator.Action.ShowNow,
-            UpcomingAlarmCalculator.decide(now + oneHour, now)
+            UpcomingAlarmCalculator.decide(now + leadTime, now)
         )
         assertEquals(
             UpcomingAlarmCalculator.Action.ShowNow,
@@ -39,5 +44,12 @@ class UpcomingAlarmCalculatorTest {
             UpcomingAlarmCalculator.Action.None,
             UpcomingAlarmCalculator.decide(now - 5_000L, now)
         )
+    }
+
+    @Test
+    fun formatsUpcomingSubtextWithOptionalLabel() {
+        assertEquals("07:00", UpcomingAlarmCalculator.formatSubtext("", "07:00"))
+        assertEquals("7:00 AM", UpcomingAlarmCalculator.formatSubtext("   ", "7:00 AM"))
+        assertEquals("Gym • 07:00", UpcomingAlarmCalculator.formatSubtext(" Gym ", "07:00"))
     }
 }

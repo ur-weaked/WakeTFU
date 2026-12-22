@@ -16,6 +16,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -57,7 +59,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -83,13 +87,10 @@ private enum class RingPhase {
     MATH
 }
 
-private val SAFE_ICON_ALIGNMENTS = listOf(
-    Alignment.TopStart,
-    Alignment.TopCenter,
-    Alignment.TopEnd,
-    Alignment.BottomStart,
-    Alignment.BottomCenter,
-    Alignment.BottomEnd
+private data class MathExitSpot(
+    val xFraction: Float,
+    val yFraction: Float,
+    val useTopBand: Boolean
 )
 
 @Composable
@@ -142,10 +143,15 @@ fun RingingScreen(
     var hasFlashUnit by remember { mutableStateOf(false) }
     var permissionAutoRequested by remember { mutableStateOf(false) }
 
-    // Fresh random safe perimeter alignment chosen once per ringing session
-    val iconAlignment = remember(alarm?.id) {
-        SAFE_ICON_ALIGNMENTS[Random.nextInt(SAFE_ICON_ALIGNMENTS.size)]
+    // Fresh random safe coordinates chosen once per ringing session (excludes centered controls)
+    val iconSpot = remember(alarm?.id) {
+        MathExitSpot(
+            xFraction = Random.nextFloat(),
+            yFraction = Random.nextFloat(),
+            useTopBand = Random.nextBoolean()
+        )
     }
+    var centerBlockHeightPx by remember(alarm?.id) { mutableIntStateOf(0) }
 
     val exitMode = alarm?.emergencyExitEnum() ?: EmergencyExitMode.NONE
     val equations = remember(alarm?.id, exitMode, mathSettings) {
@@ -208,14 +214,37 @@ fun RingingScreen(
         ) { currentPhase ->
             when (currentPhase) {
                 RingPhase.RINGING -> {
-                    Box(
+                    val density = LocalDensity.current
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .statusBarsPadding()
                             .navigationBarsPadding()
                             .padding(24.dp)
                     ) {
-                        // Subtle 60dp emergency exit icon shown instantly at a random safe position
+                        val iconSize = 60.dp
+                        val exclusionMargin = 12.dp
+                        val fallbackCenterHeight = if (alarm?.snoozeEnabled == true) 300.dp else 250.dp
+                        val measuredCenterHeight = if (centerBlockHeightPx > 0) {
+                            with(density) { centerBlockHeightPx.toDp() }
+                        } else {
+                            fallbackCenterHeight
+                        }
+                        val centerHalfHeight = (measuredCenterHeight / 2f) + exclusionMargin
+                        val maxX = (maxWidth - iconSize).coerceAtLeast(0.dp)
+                        val maxY = (maxHeight - iconSize).coerceAtLeast(0.dp)
+                        val topBandMaxY = ((maxHeight / 2f) - centerHalfHeight - iconSize).coerceIn(0.dp, maxY)
+                        val bottomBandMinY = ((maxHeight / 2f) + centerHalfHeight).coerceIn(0.dp, maxY)
+                        val bottomBandSpan = (maxY - bottomBandMinY).coerceAtLeast(0.dp)
+
+                        val iconOffsetX = maxX * iconSpot.xFraction
+                        val iconOffsetY = if (iconSpot.useTopBand) {
+                            topBandMaxY * iconSpot.yFraction
+                        } else {
+                            bottomBandMinY + (bottomBandSpan * iconSpot.yFraction)
+                        }
+
+                        // Subtle 60dp emergency exit icon placed anywhere outside the center controls
                         if (exitMode != EmergencyExitMode.NONE) {
                             IconButton(
                                 onClick = {
@@ -226,8 +255,8 @@ fun RingingScreen(
                                     phase = RingPhase.MATH
                                 },
                                 modifier = Modifier
-                                    .align(iconAlignment)
-                                    .size(60.dp)
+                                    .offset(x = iconOffsetX, y = iconOffsetY)
+                                    .size(iconSize)
                                     .clip(CircleShape)
                             ) {
                                 Icon(
@@ -244,6 +273,7 @@ fun RingingScreen(
                             modifier = Modifier
                                 .align(Alignment.Center)
                                 .fillMaxWidth()
+                                .onSizeChanged { size -> centerBlockHeightPx = size.height }
                                 .padding(horizontal = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(28.dp)

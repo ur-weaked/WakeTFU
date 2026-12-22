@@ -6,10 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.text.format.DateFormat
 import androidx.core.app.NotificationCompat
 import com.waketfu.MainActivity
 import com.waketfu.R
+import com.waketfu.data.SettingsStore
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -37,7 +37,7 @@ object AlarmNotifications {
             "Upcoming alarms",
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "Quiet reminder shown 1 hour before an enabled alarm rings."
+            description = "Quiet reminder shown 30 minutes before an enabled alarm rings."
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -71,7 +71,7 @@ object AlarmNotifications {
             ensureUpcomingChannel(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val timeText = formatClockTime(context, triggerMillis)
-            val displayLabel = label.ifBlank { "Untitled alarm" }
+            val subtext = UpcomingAlarmCalculator.formatSubtext(label, timeText)
             val openPending = PendingIntent.getActivity(
                 context,
                 alarmId.toInt() + UPCOMING_OFFSET,
@@ -81,8 +81,8 @@ object AlarmNotifications {
             // Informational only — no Skip/Dismiss action so the 1-hour QR/math lock stays enforced.
             val notification = NotificationCompat.Builder(context, UPCOMING_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
-                .setContentTitle("Upcoming alarm · $timeText")
-                .setContentText(displayLabel)
+                .setContentTitle("Upcoming Alarm")
+                .setContentText(subtext)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -170,7 +170,10 @@ object AlarmNotifications {
 
     fun formatClockTime(context: Context, triggerMillis: Long): String {
         val zoned = Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault())
-        val formatter = if (DateFormat.is24HourFormat(context)) fmt24 else fmt12
+        val formatter = if (SettingsStore.readUse24HourFormat(context)) fmt24 else fmt12
         return formatter.format(zoned)
     }
+
+    fun formatRingingBannerText(snoozeEnabled: Boolean): String =
+        if (snoozeEnabled) "Tap to stop or snooze" else "Tap to stop"
 }

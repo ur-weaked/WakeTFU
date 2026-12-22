@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.map
 import java.io.File
 
 class SettingsStore(context: Context) {
-    private val dataStore: DataStore<Preferences> = getOrCreateDataStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val dataStore: DataStore<Preferences> = getOrCreateDataStore(appContext)
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -42,9 +43,12 @@ class SettingsStore(context: Context) {
         val div = prefs[Keys.MATH_DIV] ?: true
         val hasAnyOp = add || sub || mul || div
 
+        val use24 = prefs[Keys.USE_24_HOUR] ?: false
+        cacheUse24HourFormat(appContext, use24)
+
         AppSettings(
             themeMode = theme,
-            use24HourFormat = prefs[Keys.USE_24_HOUR] ?: false,
+            use24HourFormat = use24,
             focusLockEnabled = prefs[Keys.FOCUS_LOCK] ?: true,
             greetingSeen = prefs[Keys.GREETING_SEEN] ?: false,
             mathSettings = GlobalMathSettings(
@@ -63,6 +67,7 @@ class SettingsStore(context: Context) {
     }
 
     suspend fun setUse24HourFormat(enabled: Boolean) {
+        cacheUse24HourFormat(appContext, enabled)
         dataStore.edit { it[Keys.USE_24_HOUR] = enabled }
     }
 
@@ -93,9 +98,34 @@ class SettingsStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "waketfu_settings"
         private const val RELATIVE_PATH = "datastore/$PREFS_NAME.preferences_pb"
+        private const val MIRROR_PREFS_NAME = "waketfu_time_format_mirror"
+        private const val MIRROR_KEY_USE_24_HOUR = "use_24_hour"
+
+        @Volatile
+        private var cachedUse24Hour: Boolean? = null
 
         @Volatile
         private var INSTANCE: DataStore<Preferences>? = null
+
+        fun cacheUse24HourFormat(context: Context, enabled: Boolean) {
+            cachedUse24Hour = enabled
+            runCatching {
+                val deContext = context.applicationContext.createDeviceProtectedStorageContext()
+                deContext.getSharedPreferences(MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(MIRROR_KEY_USE_24_HOUR, enabled)
+                    .apply()
+            }
+        }
+
+        fun readUse24HourFormat(context: Context): Boolean {
+            cachedUse24Hour?.let { return it }
+            return runCatching {
+                val deContext = context.applicationContext.createDeviceProtectedStorageContext()
+                deContext.getSharedPreferences(MIRROR_PREFS_NAME, Context.MODE_PRIVATE)
+                    .getBoolean(MIRROR_KEY_USE_24_HOUR, false)
+            }.getOrDefault(false).also { cachedUse24Hour = it }
+        }
 
         private fun getOrCreateDataStore(appContext: Context): DataStore<Preferences> =
             INSTANCE ?: synchronized(this) {

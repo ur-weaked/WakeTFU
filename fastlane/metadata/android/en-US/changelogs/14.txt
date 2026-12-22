@@ -1,0 +1,5 @@
+- Updated the status bar icon to match the WakeTFU! logo.
+- Upcoming alarm notifications now appear 30 minutes before an alarm with cleaner text (label and time, or time only when blank).
+- Time displays across notifications and logs now follow your app's 12/24-hour setting.
+- Ringing banners now say "Tap to stop or snooze" only when snooze is enabled ("Tap to stop" otherwise).
+- Widened emergency math exit icon placement and tightened offline privacy defaults.

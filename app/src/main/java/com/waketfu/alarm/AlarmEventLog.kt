@@ -3,6 +3,7 @@ package com.waketfu.alarm
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.UserManager
+import com.waketfu.data.SettingsStore
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -18,7 +19,8 @@ object AlarmEventLog {
     private const val MAX_EVENTS = 30
     private const val SEP = "\n"
 
-    private val timeFormatter = DateTimeFormatter.ofPattern("MMM d HH:mm:ss", Locale.getDefault())
+    private val timeFormatter24 = DateTimeFormatter.ofPattern("MMM d HH:mm:ss", Locale.getDefault())
+    private val timeFormatter12 = DateTimeFormatter.ofPattern("MMM d h:mm:ss a", Locale.getDefault())
 
     @Volatile
     private var migrated = false
@@ -42,7 +44,8 @@ object AlarmEventLog {
     fun record(context: Context, message: String) {
         runCatching {
             val prefs = getPrefs(context)
-            val stamp = timeFormatter.format(Instant.now().atZone(ZoneId.systemDefault()))
+            val formatter = if (SettingsStore.readUse24HourFormat(context)) timeFormatter24 else timeFormatter12
+            val stamp = formatter.format(Instant.now().atZone(ZoneId.systemDefault()))
             val entry = "$stamp · $message"
             val existing = prefs.getString(KEY_EVENTS, "")
                 .orEmpty()

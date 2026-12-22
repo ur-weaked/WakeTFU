@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
 /**
  * Direct-Boot-aware broadcast receiver handling:
  * - Alarm wake-ups from AlarmManager.setAlarmClock() (with audible fallback if FGS start fails)
- * - 1-hour upcoming alarm notifications
+ * - 30-minute upcoming alarm notifications
  * - Active snooze cancellation from the snooze notification action button
  */
 class AlarmReceiver : BroadcastReceiver() {
@@ -45,6 +45,7 @@ class AlarmReceiver : BroadcastReceiver() {
         val hour = intent.getIntExtra(AlarmScheduler.EXTRA_HOUR, 4)
         val minute = intent.getIntExtra(AlarmScheduler.EXTRA_MINUTE, 0)
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val snoozeEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
 
         // Clear any pending status notifications as ringing begins.
@@ -74,6 +75,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(AlarmScheduler.EXTRA_HOUR, hour)
             putExtra(AlarmScheduler.EXTRA_MINUTE, minute)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, snoozeEnabled)
             putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, scheduledAt)
         }
 
@@ -83,14 +85,21 @@ class AlarmReceiver : BroadcastReceiver() {
 
         if (startError != null) {
             AlarmEventLog.record(app, "FGS blocked #$alarmId: ${startError.javaClass.simpleName}")
-            triggerFallbackAlarm(app, alarmId, label, isTest, launchDirectly = lockedOrScreenOff)
+            triggerFallbackAlarm(
+                context = app,
+                alarmId = alarmId,
+                label = label,
+                isTest = isTest,
+                snoozeEnabled = snoozeEnabled,
+                launchDirectly = lockedOrScreenOff
+            )
         }
     }
 
     private fun handleUpcomingReminder(app: Context, intent: Intent, alarmId: Long) {
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
         if (scheduledAt <= System.currentTimeMillis()) return
-        val fallbackLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
+        val fallbackLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL).orEmpty()
 
         val pendingResult = goAsync()
         val wakeApp = app as? WakeTFUApp
@@ -136,6 +145,7 @@ class AlarmReceiver : BroadcastReceiver() {
         alarmId: Long,
         label: String,
         isTest: Boolean,
+        snoozeEnabled: Boolean,
         launchDirectly: Boolean
     ) {
         val activityIntent = Intent(context, AlarmActivity::class.java).apply {
@@ -180,7 +190,7 @@ class AlarmReceiver : BroadcastReceiver() {
             val notification = NotificationCompat.Builder(context, FALLBACK_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
                 .setContentTitle(label)
-                .setContentText("Tap to open alarm and scan QR to stop")
+                .setContentText(AlarmNotifications.formatRingingBannerText(snoozeEnabled))
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
