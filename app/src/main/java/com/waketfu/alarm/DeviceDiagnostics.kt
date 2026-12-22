@@ -2,6 +2,7 @@ package com.waketfu.alarm
 
 import android.app.ActivityManager
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -70,6 +71,26 @@ object DeviceDiagnostics {
             append("bgRestricted=$bgRestricted · standby=$standbyLabel · powerSave=$powerSave · battOptOff=$batteryUnrestricted")
             appendLine()
             append("exact=$exactAllowed · fsi=$fullScreenAllowed · ringImp=$ringImp")
+        }
+    }
+
+    fun isDeviceLockedOrScreenOff(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return !interactive || locked
+    }
+
+    fun currentScreenState(context: Context): String {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return when {
+            !interactive -> "screen=off"
+            locked -> "screen=locked"
+            else -> "screen=on"
         }
     }
 }

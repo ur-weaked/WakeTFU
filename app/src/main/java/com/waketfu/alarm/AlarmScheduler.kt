@@ -204,6 +204,10 @@ object AlarmScheduler {
         }
 
         // Also clear any legacy direct getForegroundService PendingIntent from earlier builds.
+        cancelLegacyServicePendingIntent(context, manager, requestCode)
+    }
+
+    private fun cancelLegacyServicePendingIntent(context: Context, manager: AlarmManager, requestCode: Int) {
         val legacyServiceIntent = Intent(context, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
         }
@@ -239,18 +243,7 @@ object AlarmScheduler {
     ): Boolean {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         // Ensure no stale legacy getForegroundService PendingIntent remains armed for this alarm.
-        val legacyServiceIntent = Intent(context, AlarmService::class.java).apply {
-            action = AlarmService.ACTION_START_RINGING
-        }
-        PendingIntent.getForegroundService(
-            context,
-            requestCodeFor(alarmId, isSnooze),
-            legacyServiceIntent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )?.let { stale ->
-            manager.cancel(stale)
-            stale.cancel()
-        }
+        cancelLegacyServicePendingIntent(context, manager, requestCodeFor(alarmId, isSnooze))
 
         val operation = buildBroadcastPendingIntent(
             context = context,

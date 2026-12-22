@@ -1,6 +1,7 @@
 package com.waketfu
 
 import android.app.Application
+import com.waketfu.alarm.AlarmNotifications
 import com.waketfu.alarm.AlarmService
 import com.waketfu.data.AlarmRepository
 import com.waketfu.data.SettingsStore

@@ -23,7 +23,7 @@ object AlarmNotifications {
     const val UPCOMING_CHANNEL_ID = "waketfu_upcoming_channel"
     const val SNOOZE_CHANNEL_ID = "waketfu_snooze_channel"
 
-    private const val FALLBACK_OFFSET = 7000
+    internal const val FALLBACK_OFFSET = 7000
     private const val UPCOMING_OFFSET = 8000
     private const val SNOOZE_OFFSET = 9000
 

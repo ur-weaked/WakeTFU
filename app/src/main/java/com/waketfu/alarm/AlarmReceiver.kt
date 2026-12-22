@@ -1,6 +1,5 @@
 package com.waketfu.alarm
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.waketfu.R
@@ -53,7 +51,7 @@ class AlarmReceiver : BroadcastReceiver() {
         AlarmNotifications.cancelUpcomingNotification(app, alarmId)
         AlarmNotifications.cancelSnoozeNotification(app, alarmId)
 
-        val lockedOrScreenOff = isDeviceLockedOrScreenOff(app)
+        val lockedOrScreenOff = DeviceDiagnostics.isDeviceLockedOrScreenOff(app)
         AlarmWakeLock.acquire(app)
         if (lockedOrScreenOff) {
             AlarmWakeLock.acquireScreenWake(app)
@@ -61,7 +59,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         val nowMillis = System.currentTimeMillis()
         val deltaSec = if (scheduledAt > 0L) (nowMillis - scheduledAt) / 1000L else 0L
-        val screenState = currentScreenState(app)
+        val screenState = DeviceDiagnostics.currentScreenState(app)
         AlarmEventLog.record(
             app,
             "Alarm bcast #$alarmId (${if (deltaSec >= 0) "+${deltaSec}s" else "${deltaSec}s"}, $screenState)"
@@ -133,26 +131,6 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun isDeviceLockedOrScreenOff(context: Context): Boolean {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val interactive = pm?.isInteractive == true
-        val locked = km?.isKeyguardLocked == true
-        return !interactive || locked
-    }
-
-    private fun currentScreenState(context: Context): String {
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val interactive = pm?.isInteractive == true
-        val locked = km?.isKeyguardLocked == true
-        return when {
-            !interactive -> "screen=off"
-            locked -> "screen=locked"
-            else -> "screen=on"
-        }
-    }
-
     private fun triggerFallbackAlarm(
         context: Context,
         alarmId: Long,
@@ -192,9 +170,10 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             manager.createNotificationChannel(channel)
 
+            val fallbackId = alarmId.toInt() + AlarmNotifications.FALLBACK_OFFSET
             val fullScreenPending = PendingIntent.getActivity(
                 context,
-                alarmId.toInt() + 7000,
+                fallbackId,
                 activityIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
@@ -209,7 +188,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 .setFullScreenIntent(fullScreenPending, true)
                 .setContentIntent(fullScreenPending)
                 .build()
-            manager.notify(alarmId.toInt() + 7000, notification)
+            manager.notify(fallbackId, notification)
         }
 
         if (launchDirectly) {

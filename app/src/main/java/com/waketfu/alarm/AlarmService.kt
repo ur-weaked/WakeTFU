@@ -1,6 +1,5 @@
 package com.waketfu.alarm
 
-import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -16,7 +15,6 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
-import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -127,7 +125,7 @@ class AlarmService : Service() {
 
         val nowMillis = System.currentTimeMillis()
         val deltaSec = if (scheduledAt > 0L) (nowMillis - scheduledAt) / 1000L else 0L
-        val screenState = currentScreenState()
+        val screenState = DeviceDiagnostics.currentScreenState(this)
         AlarmEventLog.record(
             this,
             "${if (isTest) "Test wake" else "Alarm wake"} #$alarmId (${if (deltaSec >= 0) "+${deltaSec}s" else "${deltaSec}s"}, $screenState)"
@@ -196,7 +194,7 @@ class AlarmService : Service() {
         startAudioWithFallback()
         if (shouldVibrate) startVibration()
 
-        val launchFullScreen = isTest || isDeviceLockedOrScreenOff()
+        val launchFullScreen = isTest || DeviceDiagnostics.isDeviceLockedOrScreenOff(this)
         AlarmEventLog.record(
             this,
             "${if (isTest) "Test ring" else "Ringing"} #$alarmId (${if (launchFullScreen) "full" else "banner"})"
@@ -226,26 +224,6 @@ class AlarmService : Service() {
                     manager.notify(notificationId, buildNotification(alarmId, title, isTest = false))
                 }
             }
-        }
-    }
-
-    private fun isDeviceLockedOrScreenOff(): Boolean {
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val interactive = pm?.isInteractive == true
-        val locked = km?.isKeyguardLocked == true
-        return !interactive || locked
-    }
-
-    private fun currentScreenState(): String {
-        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
-        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val interactive = pm?.isInteractive == true
-        val locked = km?.isKeyguardLocked == true
-        return when {
-            !interactive -> "screen=off"
-            locked -> "screen=locked"
-            else -> "screen=on"
         }
     }
 
