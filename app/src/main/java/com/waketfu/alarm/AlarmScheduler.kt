@@ -58,7 +58,7 @@ object AlarmScheduler {
         }
         AlarmEventLog.record(
             context,
-            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock-fgs" else "fallback"}, $osSummary)"
+            "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock-bcast" else "fallback-bcast"}, $osSummary)"
         )
         return triggerMillis
     }
@@ -93,19 +93,34 @@ object AlarmScheduler {
     }
 
     private fun cancelPending(context: Context, manager: AlarmManager, alarmId: Long, isSnooze: Boolean) {
-        val intent = Intent(context, AlarmService::class.java).apply {
+        val requestCode = requestCodeFor(alarmId, isSnooze)
+        val broadcastIntent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
         }
-        val requestCode = requestCodeFor(alarmId, isSnooze)
-        val existing = PendingIntent.getForegroundService(
+        val existingBroadcast = PendingIntent.getBroadcast(
             context,
             requestCode,
-            intent,
+            broadcastIntent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         )
-        if (existing != null) {
-            manager.cancel(existing)
-            existing.cancel()
+        if (existingBroadcast != null) {
+            manager.cancel(existingBroadcast)
+            existingBroadcast.cancel()
+        }
+
+        // Also clear any legacy direct getForegroundService PendingIntent from earlier builds.
+        val legacyServiceIntent = Intent(context, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+        }
+        val existingService = PendingIntent.getForegroundService(
+            context,
+            requestCode,
+            legacyServiceIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existingService != null) {
+            manager.cancel(existingService)
+            existingService.cancel()
         }
     }
 
@@ -128,7 +143,21 @@ object AlarmScheduler {
         vibrate: Boolean = true
     ): Boolean {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val operation = buildServicePendingIntent(
+        // Ensure no stale legacy getForegroundService PendingIntent remains armed for this alarm.
+        val legacyServiceIntent = Intent(context, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+        }
+        PendingIntent.getForegroundService(
+            context,
+            requestCodeFor(alarmId, isSnooze),
+            legacyServiceIntent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { stale ->
+            manager.cancel(stale)
+            stale.cancel()
+        }
+
+        val operation = buildBroadcastPendingIntent(
             context = context,
             alarmId = alarmId,
             isSnooze = isSnooze,
@@ -169,7 +198,7 @@ object AlarmScheduler {
         return false
     }
 
-    private fun buildServicePendingIntent(
+    private fun buildBroadcastPendingIntent(
         context: Context,
         alarmId: Long,
         isSnooze: Boolean,
@@ -179,8 +208,9 @@ object AlarmScheduler {
         minute: Int = 0,
         vibrate: Boolean = true
     ): PendingIntent {
-        val intent = Intent(context, AlarmService::class.java).apply {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
+            addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
             putExtra(EXTRA_LABEL, label)
@@ -189,7 +219,7 @@ object AlarmScheduler {
             putExtra(EXTRA_VIBRATE, vibrate)
             putExtra(EXTRA_SCHEDULED_AT_MILLIS, triggerMillis)
         }
-        return PendingIntent.getForegroundService(
+        return PendingIntent.getBroadcast(
             context,
             requestCodeFor(alarmId, isSnooze),
             intent,

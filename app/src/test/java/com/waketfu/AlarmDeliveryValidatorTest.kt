@@ -19,6 +19,10 @@ class AlarmDeliveryValidatorTest {
             AlarmDeliveryValidator.Verdict.Ring(waitMillis = 0L),
             AlarmDeliveryValidator.validate(scheduled, scheduled + 120_000L, isTest = false)
         )
+        assertEquals(
+            AlarmDeliveryValidator.Verdict.Ring(waitMillis = 0L),
+            AlarmDeliveryValidator.validate(scheduled, scheduled + 771_000L, isTest = false)
+        )
     }
 
     @Test
@@ -35,7 +39,7 @@ class AlarmDeliveryValidatorTest {
         assertTrue(tooEarly is AlarmDeliveryValidator.Verdict.StopEarly)
         assertFalse((tooEarly as AlarmDeliveryValidator.Verdict.StopEarly).isMissed)
 
-        val missed = AlarmDeliveryValidator.validate(scheduled, scheduled + 11 * 60_000L, isTest = false)
+        val missed = AlarmDeliveryValidator.validate(scheduled, scheduled + 61 * 60_000L, isTest = false)
         assertTrue(missed is AlarmDeliveryValidator.Verdict.StopEarly)
         assertTrue((missed as AlarmDeliveryValidator.Verdict.StopEarly).isMissed)
     }

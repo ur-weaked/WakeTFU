@@ -1,0 +1,4 @@
+- Fixed alarms failing to ring on time when the phone is idle or the screen is off.
+- Raised the late-delivery window to 60 minutes so delayed alarms still wake you instead of silently stopping.
+- Added an audible backup alert if the system blocks launching the ringing screen in the background.
+- Automatically cleans up older pending schedules on update and saves alarm events immediately.

@@ -34,11 +34,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Foreground alarm service launched directly by AlarmManager (no BroadcastReceiver hop).
+ * Foreground alarm service started by AlarmReceiver (or Test Alarm).
  * - Uses START_NOT_STICKY + stopSelfResult(lastStartId) + pendingDeliveryCount so a finishing
  *   alarm never kills a newly arriving alarm.
+ * - Uses systemExempted + mediaPlayback foreground service types on Android 14+ (falling back
+ *   safely to mediaPlayback if needed) for maximum reliability under strict OEM standby rules.
  * - Validates delivery timing via AlarmDeliveryValidator (waits out up to 5s early, posts a
- *   missed-alarm notification instead of ringing >10m late).
+ *   missed-alarm notification instead of ringing >60m late).
  * - Starts audio, vibration, and full-screen notification immediately using bundled Intent extras.
  */
 class AlarmService : Service() {
@@ -298,15 +300,33 @@ class AlarmService : Service() {
     }
 
     private fun startForegroundSafe(notificationId: Int, notification: Notification) {
-        val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-        } else {
-            0
+        val fgsType = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            else -> 0
         }
-        runCatching {
+        val err = runCatching {
             ServiceCompat.startForeground(this, notificationId, notification, fgsType)
-        }.onFailure { err ->
-            AlarmEventLog.record(this, "FGS start failed: ${err.javaClass.simpleName}")
+        }.exceptionOrNull()
+        if (err != null) {
+            // Retry with mediaPlayback alone if systemExempted is ever rejected by the OS.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                runCatching {
+                    ServiceCompat.startForeground(
+                        this,
+                        notificationId,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    )
+                }.onFailure { fallbackErr ->
+                    AlarmEventLog.record(this, "FGS start failed: ${fallbackErr.javaClass.simpleName}")
+                }
+            } else {
+                AlarmEventLog.record(this, "FGS start failed: ${err.javaClass.simpleName}")
+            }
         }
     }
 
@@ -377,8 +397,15 @@ class AlarmService : Service() {
     }
 
     private fun shutdownPlaybackAndSession() {
+        val endingAlarmId = activeAlarmId
         isSessionActive = false
         activeAlarmId = -1L
+        if (endingAlarmId > 0L) {
+            runCatching {
+                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                manager.cancel(endingAlarmId.toInt() + 7000)
+            }
+        }
         stopPlaybackAndRestoreVolume()
         AlarmWakeLock.release()
     }

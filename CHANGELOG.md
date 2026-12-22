@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.4-beta.1 (versionCode 12)
+
+### Fixed
+- **On-time alarm delivery:** Switched scheduled alarms back to a high-priority wake-up receiver so alarms fire promptly even while your phone is idle or the screen is off.
+- **Delayed alarms still ring:** Raised the late-delivery window from 10 minutes to 60 minutes so a delayed alarm still wakes you instead of being silently marked as missed.
+- **Backup audible alert:** Added an emergency audible notification backup if your phone blocks starting the ringing screen in the background.
+- **Upgrade cleanup & event logging:** Automatically clears older pending alarm schedules when updating and writes event log entries immediately so they are never lost if the system closes the app.
+
 ## 0.3.4-beta (versionCode 11)
 
 ### Added

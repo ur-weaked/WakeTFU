@@ -49,7 +49,7 @@ object AlarmEventLog {
                 .split(SEP)
                 .filter { it.isNotBlank() }
             val updated = (listOf(entry) + existing).take(MAX_EVENTS)
-            prefs.edit().putString(KEY_EVENTS, updated.joinToString(SEP)).apply()
+            prefs.edit().putString(KEY_EVENTS, updated.joinToString(SEP)).commit()
         }
     }
 
