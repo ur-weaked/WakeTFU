@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.4-beta.2 (versionCode 13)
+
+### Added
+- **1-hour upcoming alarm notification:** Shows a quiet notification 1 hour before an enabled alarm rings (or right away if scheduled less than an hour ahead). It stays informational so your 1-hour alarm lock stays intact.
+- **Active snooze notification with Cancel:** Snoozing an alarm now displays a clear notification showing when it will ring again, with a **Cancel snooze** button right inside the notification.
+- **Device & background summary in Alarms Events:** Added a quick status header showing battery, standby, and alert settings to make troubleshooting delayed alarms easier.
+
+### Changed
+- **Smarter ringing presentation:** When your phone is unlocked and in use, alarms now ring with a tappable banner instead of taking over your screen; when locked or screen-off, the full-screen alarm opens automatically.
+- **Display over other apps is clearly optional:** Optional helper permissions are now labeled **Optional** and excluded from the core readiness count.
+
+### Improved
+- **Alarm wake-up & icon polish:** Strengthened background wake flags for stopped-app recovery and matched the app icon bell curves to the animated logo.
+
 ## 0.3.4-beta.1 (versionCode 12)
 
 ### Fixed

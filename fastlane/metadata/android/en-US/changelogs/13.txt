@@ -1,0 +1,5 @@
+- Added a quiet 1-hour upcoming alarm notification (informational only so the 1-hour lock stays intact).
+- Added an active snooze notification with a Cancel snooze button.
+- Alarms now show a tappable banner when your phone is unlocked and open full-screen when locked.
+- Marked Display over other apps and DND override as Optional outside the core readiness count.
+- Added a device and background status summary in Alarms Events and matched the app icon curves to the animation.

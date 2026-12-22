@@ -1,5 +1,6 @@
 package com.waketfu.alarm
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -13,24 +14,33 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.waketfu.R
+import com.waketfu.WakeTFUApp
+import com.waketfu.data.RepeatMode
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Direct-Boot-aware high-priority broadcast receiver invoked by AlarmManager.setAlarmClock().
- *
- * Using PendingIntent.getBroadcast() with FLAG_RECEIVER_FOREGROUND instead of
- * PendingIntent.getForegroundService() ensures Android 12-15 and OEM standby managers
- * deliver the alarm on time while granting the transient background-allowlist token to
- * launch AlarmService safely. If starting the foreground service is ever blocked, it falls
- * back immediately to an audible CATEGORY_ALARM full-screen notification and direct Activity start.
+ * Direct-Boot-aware broadcast receiver handling:
+ * - Alarm wake-ups from AlarmManager.setAlarmClock() (with audible fallback if FGS start fails)
+ * - 1-hour upcoming alarm notifications
+ * - Active snooze cancellation from the snooze notification action button
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != AlarmService.ACTION_START_RINGING) return
-
         val app = context.applicationContext
         val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         if (alarmId <= 0L) return
 
+        when (intent.action) {
+            AlarmService.ACTION_START_RINGING -> handleStartRinging(app, intent, alarmId)
+            AlarmScheduler.ACTION_UPCOMING_REMINDER -> handleUpcomingReminder(app, intent, alarmId)
+            AlarmScheduler.ACTION_CANCEL_SNOOZE -> handleCancelSnooze(app, alarmId)
+        }
+    }
+
+    private fun handleStartRinging(app: Context, intent: Intent, alarmId: Long) {
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
         val label = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
@@ -39,16 +49,22 @@ class AlarmReceiver : BroadcastReceiver() {
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
         val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
 
-        // Hold CPU and display wakeup locks across the broadcast -> foreground service handoff.
+        // Clear any pending status notifications as ringing begins.
+        AlarmNotifications.cancelUpcomingNotification(app, alarmId)
+        AlarmNotifications.cancelSnoozeNotification(app, alarmId)
+
+        val lockedOrScreenOff = isDeviceLockedOrScreenOff(app)
         AlarmWakeLock.acquire(app)
-        AlarmWakeLock.acquireScreenWake(app)
+        if (lockedOrScreenOff) {
+            AlarmWakeLock.acquireScreenWake(app)
+        }
 
         val nowMillis = System.currentTimeMillis()
         val deltaSec = if (scheduledAt > 0L) (nowMillis - scheduledAt) / 1000L else 0L
-        val interactive = (app.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == true
+        val screenState = currentScreenState(app)
         AlarmEventLog.record(
             app,
-            "Alarm bcast #$alarmId (${if (deltaSec >= 0) "+${deltaSec}s" else "${deltaSec}s"}, screen=${if (interactive) "on" else "off"})"
+            "Alarm bcast #$alarmId (${if (deltaSec >= 0) "+${deltaSec}s" else "${deltaSec}s"}, $screenState)"
         )
 
         val serviceIntent = Intent(app, AlarmService::class.java).apply {
@@ -69,11 +85,81 @@ class AlarmReceiver : BroadcastReceiver() {
 
         if (startError != null) {
             AlarmEventLog.record(app, "FGS blocked #$alarmId: ${startError.javaClass.simpleName}")
-            triggerFallbackAlarm(app, alarmId, label, isTest)
+            triggerFallbackAlarm(app, alarmId, label, isTest, launchDirectly = lockedOrScreenOff)
         }
     }
 
-    private fun triggerFallbackAlarm(context: Context, alarmId: Long, label: String, isTest: Boolean) {
+    private fun handleUpcomingReminder(app: Context, intent: Intent, alarmId: Long) {
+        val scheduledAt = intent.getLongExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, 0L)
+        if (scheduledAt <= System.currentTimeMillis()) return
+        val fallbackLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
+
+        val pendingResult = goAsync()
+        val wakeApp = app as? WakeTFUApp
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            try {
+                val alarm = runCatching { wakeApp?.repository?.getAlarm(alarmId) }.getOrNull()
+                if (alarm != null && alarm.enabled) {
+                    val label = alarm.label.ifBlank { fallbackLabel }
+                    AlarmNotifications.showUpcomingNotification(app, alarmId, label, scheduledAt)
+                    AlarmEventLog.record(app, "Upcoming #$alarmId (${AlarmNotifications.formatClockTime(app, scheduledAt)})")
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun handleCancelSnooze(app: Context, alarmId: Long) {
+        AlarmScheduler.cancelSnooze(app, alarmId)
+        AlarmEventLog.record(app, "Snooze cancelled #$alarmId")
+
+        val pendingResult = goAsync()
+        val wakeApp = app as? WakeTFUApp
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            try {
+                val alarm = runCatching { wakeApp?.repository?.getAlarm(alarmId) }.getOrNull()
+                if (alarm != null) {
+                    if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
+                        wakeApp?.repository?.setAlarmEnabled(alarm.id, false)
+                        AlarmScheduler.cancelAlarm(app, alarm.id)
+                    } else if (alarm.enabled) {
+                        AlarmScheduler.scheduleAlarm(app, alarm)
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+
+    private fun isDeviceLockedOrScreenOff(context: Context): Boolean {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return !interactive || locked
+    }
+
+    private fun currentScreenState(context: Context): String {
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return when {
+            !interactive -> "screen=off"
+            locked -> "screen=locked"
+            else -> "screen=on"
+        }
+    }
+
+    private fun triggerFallbackAlarm(
+        context: Context,
+        alarmId: Long,
+        label: String,
+        isTest: Boolean,
+        launchDirectly: Boolean
+    ) {
         val activityIntent = Intent(context, AlarmActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -126,7 +212,9 @@ class AlarmReceiver : BroadcastReceiver() {
             manager.notify(alarmId.toInt() + 7000, notification)
         }
 
-        runCatching { context.startActivity(activityIntent) }
+        if (launchDirectly) {
+            runCatching { context.startActivity(activityIntent) }
+        }
     }
 
     companion object {

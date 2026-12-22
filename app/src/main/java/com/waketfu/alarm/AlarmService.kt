@@ -188,14 +188,24 @@ class AlarmService : Service() {
         activeAlarmId = alarmId
         shouldVibrate = bundledVibrate
 
+        AlarmNotifications.cancelUpcomingNotification(this, alarmId)
+        AlarmNotifications.cancelSnoozeNotification(this, alarmId)
+
         forceMaxAlarmVolume()
         requestAlarmAudioFocus()
         startAudioWithFallback()
         if (shouldVibrate) startVibration()
-        AlarmEventLog.record(this, if (isTest) "Test ring #$alarmId" else "Ringing #$alarmId")
 
-        AlarmWakeLock.acquireScreenWake(this)
-        launchAlarmActivity(alarmId, isTest)
+        val launchFullScreen = isTest || isDeviceLockedOrScreenOff()
+        AlarmEventLog.record(
+            this,
+            "${if (isTest) "Test ring" else "Ringing"} #$alarmId (${if (launchFullScreen) "full" else "banner"})"
+        )
+
+        if (launchFullScreen) {
+            AlarmWakeLock.acquireScreenWake(this)
+            launchAlarmActivity(alarmId, isTest)
+        }
 
         // Background sanity check against device-protected Room DB (no blocking wait before ringing).
         if (!isTest) {
@@ -217,6 +227,14 @@ class AlarmService : Service() {
                 }
             }
         }
+    }
+
+    private fun isDeviceLockedOrScreenOff(): Boolean {
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        return !interactive || locked
     }
 
     private fun currentScreenState(): String {
@@ -401,10 +419,7 @@ class AlarmService : Service() {
         isSessionActive = false
         activeAlarmId = -1L
         if (endingAlarmId > 0L) {
-            runCatching {
-                val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                manager.cancel(endingAlarmId.toInt() + 7000)
-            }
+            AlarmNotifications.cancelFallbackNotification(this, endingAlarmId)
         }
         stopPlaybackAndRestoreVolume()
         AlarmWakeLock.release()

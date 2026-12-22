@@ -20,5 +20,7 @@ class WakeTFUApp : Application() {
         repository = AlarmRepository(database)
         settingsStore = SettingsStore(this)
         runCatching { AlarmService.ensureRingingChannel(this) }
+        runCatching { AlarmNotifications.ensureUpcomingChannel(this) }
+        runCatching { AlarmNotifications.ensureSnoozeChannel(this) }
     }
 }

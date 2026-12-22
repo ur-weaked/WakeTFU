@@ -1,0 +1,176 @@
+package com.waketfu.alarm
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.text.format.DateFormat
+import androidx.core.app.NotificationCompat
+import com.waketfu.MainActivity
+import com.waketfu.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Centralized notification helper for WakeTFU! upcoming, active snooze, and fallback alerts.
+ * All ID ranges are offset per alarm ID to avoid collisions with active ringing or missed alerts.
+ */
+object AlarmNotifications {
+    const val UPCOMING_CHANNEL_ID = "waketfu_upcoming_channel"
+    const val SNOOZE_CHANNEL_ID = "waketfu_snooze_channel"
+
+    private const val FALLBACK_OFFSET = 7000
+    private const val UPCOMING_OFFSET = 8000
+    private const val SNOOZE_OFFSET = 9000
+
+    private val fmt12 = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
+    private val fmt24 = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
+
+    fun ensureUpcomingChannel(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            UPCOMING_CHANNEL_ID,
+            "Upcoming alarms",
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = "Quiet reminder shown 1 hour before an enabled alarm rings."
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun ensureSnoozeChannel(context: Context) {
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val channel = NotificationChannel(
+            SNOOZE_CHANNEL_ID,
+            "Active snooze",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Shows when an alarm is snoozed with a button to cancel the snooze."
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    fun showUpcomingNotification(
+        context: Context,
+        alarmId: Long,
+        label: String,
+        triggerMillis: Long
+    ) {
+        if (alarmId <= 0L) return
+        runCatching {
+            ensureUpcomingChannel(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val timeText = formatClockTime(context, triggerMillis)
+            val displayLabel = label.ifBlank { "Untitled alarm" }
+            val openPending = PendingIntent.getActivity(
+                context,
+                alarmId.toInt() + UPCOMING_OFFSET,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            // Informational only — no Skip/Dismiss action so the 1-hour QR/math lock stays enforced.
+            val notification = NotificationCompat.Builder(context, UPCOMING_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setContentTitle("Upcoming alarm · $timeText")
+                .setContentText(displayLabel)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setSilent(true)
+                .setContentIntent(openPending)
+                .build()
+            manager.notify(alarmId.toInt() + UPCOMING_OFFSET, notification)
+        }
+    }
+
+    fun cancelUpcomingNotification(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(alarmId.toInt() + UPCOMING_OFFSET)
+        }
+    }
+
+    fun showSnoozeNotification(
+        context: Context,
+        alarmId: Long,
+        label: String,
+        triggerMillis: Long
+    ) {
+        if (alarmId <= 0L) return
+        runCatching {
+            ensureSnoozeChannel(context)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val timeText = formatClockTime(context, triggerMillis)
+            val displayLabel = label.ifBlank { "Untitled alarm" }
+            val openPending = PendingIntent.getActivity(
+                context,
+                alarmId.toInt() + SNOOZE_OFFSET,
+                Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val cancelIntent = Intent(context, AlarmReceiver::class.java).apply {
+                action = AlarmScheduler.ACTION_CANCEL_SNOOZE
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            }
+            val cancelPending = PendingIntent.getBroadcast(
+                context,
+                (alarmId.toInt() * 10) + 4,
+                cancelIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, SNOOZE_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setContentTitle("Snoozed until $timeText")
+                .setContentText(displayLabel)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setSilent(true)
+                .setContentIntent(openPending)
+                .addAction(0, "Cancel snooze", cancelPending)
+                .build()
+            manager.notify(alarmId.toInt() + SNOOZE_OFFSET, notification)
+        }
+    }
+
+    fun cancelSnoozeNotification(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(alarmId.toInt() + SNOOZE_OFFSET)
+        }
+    }
+
+    fun cancelFallbackNotification(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(alarmId.toInt() + FALLBACK_OFFSET)
+        }
+    }
+
+    fun cancelAllForAlarm(context: Context, alarmId: Long) {
+        cancelUpcomingNotification(context, alarmId)
+        cancelSnoozeNotification(context, alarmId)
+        cancelFallbackNotification(context, alarmId)
+    }
+
+    fun formatClockTime(context: Context, triggerMillis: Long): String {
+        val zoned = Instant.ofEpochMilli(triggerMillis).atZone(ZoneId.systemDefault())
+        val formatter = if (DateFormat.is24HourFormat(context)) fmt24 else fmt12
+        return formatter.format(zoned)
+    }
+}

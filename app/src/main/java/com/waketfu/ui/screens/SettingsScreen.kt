@@ -78,6 +78,7 @@ import com.waketfu.BuildConfig
 import com.waketfu.alarm.AlarmEventLog
 import com.waketfu.alarm.AlarmScheduler
 import com.waketfu.alarm.AlarmService
+import com.waketfu.alarm.DeviceDiagnostics
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.AppSettings
 import com.waketfu.data.GlobalMathSettings
@@ -98,6 +99,7 @@ private data class PermissionEntry(
     val subtitle: String,
     val icon: ImageVector,
     val granted: Boolean?,
+    val optional: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -189,6 +191,9 @@ fun SettingsScreen(
     }
     val eventLog = remember(context, refreshTick, showEventsDialog) {
         AlarmEventLog.readAll(context)
+    }
+    val diagnosticsSummary = remember(context, refreshTick, showEventsDialog) {
+        DeviceDiagnostics.buildSummary(context)
     }
     val eventsNow = remember(refreshTick, showEventsDialog) { ZonedDateTime.now() }
     val upcomingAlarms = remember(alarms, eventsNow) {
@@ -401,6 +406,7 @@ fun SettingsScreen(
                 },
                 icon = Icons.Default.DoNotDisturbOff,
                 granted = dndGranted,
+                optional = true,
                 onClick = {
                     runCatching {
                         context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
@@ -412,12 +418,13 @@ fun SettingsScreen(
             PermissionEntry(
                 title = "Display over other apps",
                 subtitle = if (overlayGranted) {
-                    "On — ringing screen can appear over other apps and the lock screen."
+                    "On — optional backup for popping over other apps."
                 } else {
-                    "Lets the ringing screen pop up over other apps and the lock screen."
+                    "Optional — extra backup for popping over other apps."
                 },
                 icon = Icons.Default.Layers,
                 granted = overlayGranted,
+                optional = true,
                 onClick = {
                     runCatching {
                         context.startActivity(
@@ -439,7 +446,7 @@ fun SettingsScreen(
             )
         )
     }
-    val detectablePermissions = permissions.filter { it.granted != null }
+    val detectablePermissions = permissions.filter { it.granted != null && !it.optional }
     val grantedCount = detectablePermissions.count { it.granted == true }
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
@@ -613,15 +620,15 @@ fun SettingsScreen(
                             val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                             LeadingCircleBadge(
                                 icon = entry.icon,
-                                containerColor = when (entry.granted) {
-                                    true -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
-                                    false -> MaterialTheme.colorScheme.tertiaryContainer
-                                    null -> MaterialTheme.colorScheme.secondaryContainer
+                                containerColor = when {
+                                    entry.granted == true -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
+                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.tertiaryContainer
+                                    else -> MaterialTheme.colorScheme.secondaryContainer
                                 },
-                                contentColor = when (entry.granted) {
-                                    true -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-                                    false -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    null -> MaterialTheme.colorScheme.onSecondaryContainer
+                                contentColor = when {
+                                    entry.granted == true -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    else -> MaterialTheme.colorScheme.onSecondaryContainer
                                 }
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -637,15 +644,16 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = when (entry.granted) {
-                                    true -> "On"
-                                    false -> "Allow"
-                                    null -> "Open"
+                                text = when {
+                                    entry.granted == true -> "On"
+                                    entry.granted == false && entry.optional -> "Optional"
+                                    entry.granted == false -> "Allow"
+                                    else -> "Open"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = when (entry.granted) {
-                                    false -> MaterialTheme.colorScheme.tertiary
+                                color = when {
+                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.tertiary
                                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
@@ -892,6 +900,11 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = diagnosticsSummary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (upcomingAlarms.isNotEmpty()) {
                         Spacer(Modifier.height(2.dp))
