@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.4-beta (versionCode 11)
+
+### Added
+- **Animated welcome screen:** On first open, a solid cobalt screen plays the animated shouting WakeTFU! face once with **Wake The F*ck Up!** and a **Get started** button straight into your alarms.
+- **Manual Every X days input:** Tap the number between **−** and **+** to clear and type any interval from 2 to 365 days smoothly.
+
+### Improved
+- **More reliable screen wake-up:** Added a brief screen wake-up pulse and paired lock-screen window flags when an alarm begins ringing so more phones turn the display on promptly.
+- **One-tap unrestricted battery prompt:** Tapping **Battery & background** in Settings now opens Android's direct allow prompt first, with a fallback to the full battery settings list if needed.
+
 ## 0.3.2-pre (versionCode 10)
 
 ### Changed

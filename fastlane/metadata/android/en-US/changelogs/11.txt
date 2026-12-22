@@ -1,0 +1,3 @@
+• First-run welcome screen: Animated shouting WakeTFU! icon on solid cobalt blue with a clean Get started button.
+• Manual Every X days input: Tap the number between − and + to type 2–365 directly.
+• Under-the-hood fixes: Improved screen wake-up handling and a direct one-tap unrestricted battery prompt.

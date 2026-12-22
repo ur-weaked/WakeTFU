@@ -371,9 +371,23 @@ fun SettingsScreen(
                 icon = Icons.Default.BatteryAlert,
                 granted = batteryUnrestricted,
                 onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                    }.onFailure { openAppDetails() }
+                    if (!batteryUnrestricted) {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.fromParts("package", context.packageName, null)
+                                }
+                            )
+                        }.onFailure {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                            }.onFailure { openAppDetails() }
+                        }
+                    } else {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                        }.onFailure { openAppDetails() }
+                    }
                 }
             )
         )

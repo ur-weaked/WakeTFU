@@ -81,5 +81,6 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val use24HourFormat: Boolean = false,
     val focusLockEnabled: Boolean = true,
+    val greetingSeen: Boolean = false,
     val mathSettings: GlobalMathSettings = GlobalMathSettings()
 )

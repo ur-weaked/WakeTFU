@@ -39,6 +39,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val qrCodes: StateFlow<List<QrCodeEntity>> = repository.observeQrCodes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val loadedSettings: StateFlow<AppSettings?> = settingsStore.settings
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val settings: StateFlow<AppSettings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
@@ -173,6 +176,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFocusLockEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsStore.setFocusLockEnabled(enabled) }
+    }
+
+    fun markGreetingSeen() {
+        viewModelScope.launch { settingsStore.setGreetingSeen(true) }
     }
 
     fun updateMathSettings(mathSettings: GlobalMathSettings) {

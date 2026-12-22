@@ -20,10 +20,13 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -60,10 +63,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -103,6 +110,7 @@ fun AlarmEditorDialog(
     var repeatMode by remember { mutableStateOf(initialAlarm.repeatModeEnum()) }
     var selectedDays by remember { mutableStateOf(initialAlarm.daysList().toSet()) }
     var intervalDays by remember { mutableIntStateOf(initialAlarm.intervalDays.coerceIn(2, 365)) }
+    var intervalText by remember { mutableStateOf(intervalDays.toString()) }
     val initialAnchorEpochDay = remember(initialAlarm.anchorEpochDay) {
         initialAlarm.anchorEpochDay ?: LocalDate.now().toEpochDay()
     }
@@ -115,13 +123,15 @@ fun AlarmEditorDialog(
     var qrExpanded by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
+    val resolvedIntervalDays = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+
     val draft = initialAlarm.copy(
         label = label,
         hour = hour,
         minute = minute,
         repeatMode = repeatMode.name,
         daysOfWeekCsv = selectedDays.sorted().joinToString(","),
-        intervalDays = intervalDays,
+        intervalDays = resolvedIntervalDays,
         anchorEpochDay = anchorEpochDay,
         assignedCodeId = assignedCodeId,
         emergencyExitMode = emergencyExitMode.name,
@@ -316,17 +326,74 @@ fun AlarmEditorDialog(
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                OutlinedButton(onClick = { intervalDays = (intervalDays - 1).coerceAtLeast(2) }) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val base = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+                                                        val next = (base - 1).coerceAtLeast(2)
+                                                        intervalDays = next
+                                                        intervalText = next.toString()
+                                                    }
+                                                ) {
                                                     Text("−")
                                                 }
                                                 Text(
-                                                    text = "Every $intervalDays days",
+                                                    text = "Every",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
-                                                OutlinedButton(onClick = { intervalDays = (intervalDays + 1).coerceAtMost(365) }) {
+                                                OutlinedTextField(
+                                                    value = intervalText,
+                                                    onValueChange = { raw ->
+                                                        if (raw.isEmpty() || (raw.length <= 3 && raw.all(Char::isDigit))) {
+                                                            intervalText = raw
+                                                            val parsed = raw.toIntOrNull()
+                                                            if (parsed != null && parsed in 2..365) {
+                                                                intervalDays = parsed
+                                                            }
+                                                        }
+                                                    },
+                                                    singleLine = true,
+                                                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        textAlign = TextAlign.Center
+                                                    ),
+                                                    keyboardOptions = KeyboardOptions(
+                                                        keyboardType = KeyboardType.Number,
+                                                        imeAction = ImeAction.Done
+                                                    ),
+                                                    keyboardActions = KeyboardActions(
+                                                        onDone = {
+                                                            val clamped = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+                                                            intervalDays = clamped
+                                                            intervalText = clamped.toString()
+                                                        }
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier
+                                                        .width(72.dp)
+                                                        .onFocusChanged { state ->
+                                                            if (!state.isFocused) {
+                                                                val clamped = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+                                                                intervalDays = clamped
+                                                                intervalText = clamped.toString()
+                                                            }
+                                                        }
+                                                )
+                                                Text(
+                                                    text = "days",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val base = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+                                                        val next = (base + 1).coerceAtMost(365)
+                                                        intervalDays = next
+                                                        intervalText = next.toString()
+                                                    }
+                                                ) {
                                                     Text("+")
                                                 }
                                             }

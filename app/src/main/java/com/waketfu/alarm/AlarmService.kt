@@ -192,6 +192,7 @@ class AlarmService : Service() {
         if (shouldVibrate) startVibration()
         AlarmEventLog.record(this, if (isTest) "Test ring #$alarmId" else "Ringing #$alarmId")
 
+        AlarmWakeLock.acquireScreenWake(this)
         launchAlarmActivity(alarmId, isTest)
 
         // Background sanity check against device-protected Room DB (no blocking wait before ringing).

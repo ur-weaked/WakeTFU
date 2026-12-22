@@ -81,6 +81,8 @@ import com.waketfu.data.AlarmEntity
 import com.waketfu.data.ThemeMode
 import com.waketfu.ui.AppScreen
 import com.waketfu.ui.MainViewModel
+import com.waketfu.ui.components.EasterEggOverlay
+import com.waketfu.ui.components.GreetingOverlay
 import com.waketfu.ui.screens.AlarmEditorDialog
 import com.waketfu.ui.screens.AlarmsScreen
 import com.waketfu.ui.screens.QrCodesScreen
@@ -134,15 +136,18 @@ class MainActivity : ComponentActivity() {
 private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
     val alarms by vm.alarms.collectAsStateWithLifecycle()
     val qrCodes by vm.qrCodes.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
+    val loadedSettings by vm.loadedSettings.collectAsStateWithLifecycle()
+    val settings = loadedSettings ?: com.waketfu.data.AppSettings()
 
     var currentScreen by remember { mutableStateOf(AppScreen.ALARMS) }
     var menuOpen by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
     var showAddQrDialog by remember { mutableStateOf(false) }
+    var showEasterEgg by remember { mutableStateOf(false) }
 
     fun handleBackOrClose() {
         when {
+            showEasterEgg -> Unit
             menuOpen && currentScreen != AppScreen.ALARMS -> {
                 currentScreen = AppScreen.ALARMS
                 menuOpen = false
@@ -152,8 +157,8 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
         }
     }
 
-    // Intercept Back only when editing is closed, we are on a sub-page, or menu is open
-    BackHandler(enabled = editingAlarm == null && (menuOpen || currentScreen != AppScreen.ALARMS)) {
+    // Intercept Back only when editing is closed, we are on a sub-page, Easter egg is open, or menu is open
+    BackHandler(enabled = editingAlarm == null && (showEasterEgg || menuOpen || currentScreen != AppScreen.ALARMS)) {
         handleBackOrClose()
     }
 
@@ -352,15 +357,28 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                     }
 
                     Spacer(Modifier.weight(1f))
-                    Text(
-                        text = "• weaked •",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "• weaked •",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .clickable(
+                                    indication = null,
+                                    interactionSource = remember { MutableInteractionSource() }
+                                ) {
+                                    menuOpen = false
+                                    showEasterEgg = true
+                                }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }
@@ -378,6 +396,19 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                 },
                 onDismiss = { editingAlarm = null }
             )
+        }
+
+        if (showEasterEgg) {
+            EasterEggOverlay(onDismiss = { showEasterEgg = false })
+        }
+
+        val pendingGreeting = loadedSettings != null && loadedSettings?.greetingSeen == false
+        AnimatedVisibility(
+            visible = pendingGreeting,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(240))
+        ) {
+            GreetingOverlay(onGetStarted = vm::markGreetingSeen)
         }
     }
 }
