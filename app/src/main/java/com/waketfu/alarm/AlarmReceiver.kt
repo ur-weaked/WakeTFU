@@ -59,8 +59,12 @@ class AlarmReceiver : BroadcastReceiver() {
                 val alarm = runCatching { wakeApp?.repository?.getAlarm(alarmId) }.getOrNull()
                 if (alarm != null) {
                     if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
-                        wakeApp?.repository?.setAlarmEnabled(alarm.id, false)
                         AlarmScheduler.cancelAlarm(app, alarm.id)
+                        if (alarm.deleteAfterRinging) {
+                            wakeApp?.repository?.deleteAlarm(alarm)
+                        } else {
+                            wakeApp?.repository?.setAlarmEnabled(alarm.id, false)
+                        }
                     } else if (alarm.enabled) {
                         AlarmScheduler.scheduleAlarm(app, alarm)
                     }

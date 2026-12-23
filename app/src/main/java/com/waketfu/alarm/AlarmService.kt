@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
  *   alarm never kills a newly arriving alarm.
  * - Uses mediaPlayback foreground service type on Android 10+ for reliable alarm wakeup.
  * - Validates delivery timing via AlarmDeliveryValidator (waits out up to 5s early, posts a
- *   missed-alarm notification instead of ringing >60m late).
+ *   missed-alarm notification instead of ringing >10m late).
  * - Starts audio, vibration, and full-screen notification immediately using bundled Intent extras.
  */
 class AlarmService : Service() {
@@ -391,12 +391,8 @@ class AlarmService : Service() {
     }
 
     private fun shutdownPlaybackAndSession() {
-        val endingAlarmId = activeAlarmId
         isSessionActive = false
         activeAlarmId = -1L
-        if (endingAlarmId > 0L) {
-            AlarmNotifications.cancelFallbackNotification(this, endingAlarmId)
-        }
         stopPlaybackAndRestoreVolume()
         AlarmWakeLock.release()
     }

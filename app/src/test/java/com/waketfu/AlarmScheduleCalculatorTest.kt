@@ -116,4 +116,13 @@ class AlarmScheduleCalculatorTest {
         assertEquals(19, next.hour)
         assertEquals(16, next.minute)
     }
+
+    @Test
+    fun smartDefaultDayPicksTodayWhenAheadAndTomorrowWhenPassed() {
+        // 2026-12-20 is a Sunday (dayOfWeek = 7); next day is Monday (1)
+        val now = ZonedDateTime.of(2026, 12, 20, 22, 0, 0, 0, zone)
+        assertEquals(7, AlarmScheduleCalculator.smartDefaultDay(23, 0, now))
+        assertEquals(1, AlarmScheduleCalculator.smartDefaultDay(21, 0, now))
+        assertEquals(1, AlarmScheduleCalculator.smartDefaultDay(22, 0, now))
+    }
 }

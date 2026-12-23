@@ -128,6 +128,19 @@ object AlarmScheduleCalculator {
         return diffMillis in 0L..(windowMinutes * 60_000L)
     }
 
+    /**
+     * Picks Today's weekday (1=Mon..7=Sun) if the chosen time is still ahead of [now],
+     * otherwise Tomorrow's weekday.
+     */
+    fun smartDefaultDay(hour: Int, minute: Int, now: ZonedDateTime): Int {
+        val chosen = LocalTime.of(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+        return if (chosen.isAfter(now.toLocalTime())) {
+            now.dayOfWeek.value
+        } else {
+            now.toLocalDate().plusDays(1).dayOfWeek.value
+        }
+    }
+
     fun formatScheduleSummary(alarm: AlarmEntity): String =
         when (alarm.repeatModeEnum()) {
             RepeatMode.ONCE -> "Once"

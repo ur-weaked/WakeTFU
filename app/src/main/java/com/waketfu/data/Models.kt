@@ -39,8 +39,7 @@ data class AlarmEntity(
     /** Null means accept any valid non-empty QR code */
     val assignedCodeId: Long? = null,
     val emergencyExitMode: String = EmergencyExitMode.MEDIUM.name,
-    /** Retained for Room schema compatibility; global Focus lock lives in AppSettings. */
-    val focusLockEnabled: Boolean = true,
+    val deleteAfterRinging: Boolean = false,
     val snoozeEnabled: Boolean = true,
     val snoozeMinutes: Int = 5,
     val vibrate: Boolean = true
