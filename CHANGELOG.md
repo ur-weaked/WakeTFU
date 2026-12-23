@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.2-beta (versionCode 16)
+
+### Changed
+- **Updated package ID (`wake.tfu.alarm`):** Improves background alarm delivery on devices with strict battery-saving restrictions. Because the package ID changed, this installs alongside older beta builds — uninstall the previous beta once before switching.
+- **Tighter missed-alarm window:** Alarms delayed more than 10 minutes now post a missed-alarm notification instead of ringing unexpectedly later.
+- **Redesigned Every X days picker:** Compact rotating wheel (2–99 days) with tap-to-type support for 2–365 days, plus a cleaner **Start date** row with a formatted date and calendar button.
+
+### Added
+- **Delete after ringing (Once mode):** Optional toggle (off by default) to automatically remove one-time alarms after dismissal.
+- **Days mode presets:** Quick **Daily**, **Weekdays**, and **Weekends** buttons above the weekday selector.
+- **Smart default weekday:** Automatically highlights today when the selected time is still ahead, or tomorrow once it has passed.
+
+### Improved
+- **Code cleanup:** Removed obsolete scheduling and notification remnants from earlier beta builds.
+
 ## 0.3.7-beta (versionCode 15)
 
 ### Fixed

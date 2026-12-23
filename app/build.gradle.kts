@@ -22,11 +22,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.waketfu"
+        applicationId = "wake.tfu.alarm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.3.7-beta"
+        versionCode = 16
+        versionName = "0.4.2-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

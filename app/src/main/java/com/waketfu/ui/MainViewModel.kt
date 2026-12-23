@@ -187,13 +187,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsStore.updateMathSettings(mathSettings) }
     }
 
-    fun newAlarmTemplate(): AlarmEntity = AlarmEntity(
-        hour = 4,
-        minute = 0,
-        repeatMode = RepeatMode.DAYS.name,
-        daysOfWeekCsv = "1,2,3,4,5",
-        intervalDays = 2,
-        anchorEpochDay = LocalDate.now().toEpochDay(),
-        assignedCodeId = null
-    )
+    fun newAlarmTemplate(): AlarmEntity {
+        val target = ZonedDateTime.now().plusMinutes(4)
+        return AlarmEntity(
+            hour = target.hour,
+            minute = target.minute,
+            repeatMode = RepeatMode.DAYS.name,
+            daysOfWeekCsv = target.dayOfWeek.value.toString(),
+            intervalDays = 2,
+            anchorEpochDay = LocalDate.now().toEpochDay(),
+            assignedCodeId = null
+        )
+    }
 }

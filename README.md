@@ -49,7 +49,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 
 ## Compatibility & License
 
-- **Current version:** `0.3.7-beta` (beta)
+- **Current version:** `0.4.2-beta` (beta)
 - **Requires:** Android 8.0 or newer
-- **Package ID:** `com.waketfu`
+- **Package ID:** `wake.tfu.alarm`
 - **License:** [MIT](LICENSE)

@@ -16,14 +16,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Centralized notification helper for WakeTFU! upcoming, active snooze, and fallback alerts.
+ * Centralized notification helper for WakeTFU! upcoming and active snooze alerts.
  * All ID ranges are offset per alarm ID to avoid collisions with active ringing or missed alerts.
  */
 object AlarmNotifications {
     const val UPCOMING_CHANNEL_ID = "waketfu_upcoming_channel"
     const val SNOOZE_CHANNEL_ID = "waketfu_snooze_channel"
 
-    internal const val FALLBACK_OFFSET = 7000
     private const val UPCOMING_OFFSET = 8000
     private const val SNOOZE_OFFSET = 9000
 
@@ -154,18 +153,9 @@ object AlarmNotifications {
         }
     }
 
-    fun cancelFallbackNotification(context: Context, alarmId: Long) {
-        if (alarmId <= 0L) return
-        runCatching {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.cancel(alarmId.toInt() + FALLBACK_OFFSET)
-        }
-    }
-
     fun cancelAllForAlarm(context: Context, alarmId: Long) {
         cancelUpcomingNotification(context, alarmId)
         cancelSnoozeNotification(context, alarmId)
-        cancelFallbackNotification(context, alarmId)
     }
 
     fun formatClockTime(context: Context, triggerMillis: Long): String {

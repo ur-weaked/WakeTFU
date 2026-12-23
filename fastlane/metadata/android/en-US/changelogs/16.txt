@@ -1,0 +1,5 @@
+- Updated package ID to wake.tfu.alarm for better background alarm reliability. Uninstall older beta builds once after switching.
+- Tightened the missed-alarm window to 10 minutes.
+- Once mode: optional "Delete after ringing" toggle (off by default).
+- Days mode: Daily, Weekdays, and Weekends presets plus smart today/tomorrow default highlighting.
+- Every X days: compact rotating wheel (2-99) with tap-to-type (2-365) and a clearer start date row.

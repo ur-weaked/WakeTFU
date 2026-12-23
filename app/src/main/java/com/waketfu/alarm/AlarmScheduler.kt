@@ -207,28 +207,7 @@ object AlarmScheduler {
             manager.cancel(existingService)
             existingService.cancel()
         }
-
-        // Also clear any legacy AlarmReceiver broadcast PendingIntent from earlier builds.
-        cancelLegacyBroadcastPendingIntent(context, manager, requestCode)
     }
-
-    private fun cancelLegacyBroadcastPendingIntent(context: Context, manager: AlarmManager, requestCode: Int) {
-        val legacyBroadcastIntent = Intent(context, AlarmReceiver::class.java).apply {
-            action = AlarmService.ACTION_START_RINGING
-        }
-        val existingBroadcast = PendingIntent.getBroadcast(
-            context,
-            requestCode,
-            legacyBroadcastIntent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-        )
-        if (existingBroadcast != null) {
-            manager.cancel(existingBroadcast)
-            existingBroadcast.cancel()
-        }
-    }
-
-    fun getNextSystemAlarmMillis(context: Context): Long? = getNextSystemAlarmInfo(context)?.first
 
     fun getNextSystemAlarmInfo(context: Context): Pair<Long, String?>? = runCatching {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -248,8 +227,6 @@ object AlarmScheduler {
         snoozeEnabled: Boolean = false
     ): Boolean {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        // Ensure no stale legacy AlarmReceiver broadcast PendingIntent remains armed for this alarm.
-        cancelLegacyBroadcastPendingIntent(context, manager, requestCodeFor(alarmId, isSnooze))
 
         val operation = buildServicePendingIntent(
             context = context,

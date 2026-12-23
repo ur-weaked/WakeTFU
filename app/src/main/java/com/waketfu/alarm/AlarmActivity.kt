@@ -205,8 +205,12 @@ class AlarmActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
-                    app.repository.setAlarmEnabled(alarm.id, false)
                     AlarmScheduler.cancelAlarm(this@AlarmActivity, alarm.id)
+                    if (alarm.deleteAfterRinging) {
+                        app.repository.deleteAlarm(alarm)
+                    } else {
+                        app.repository.setAlarmEnabled(alarm.id, false)
+                    }
                 } else {
                     app.repository.setSkipEpochDay(alarm.id, null)
                     AlarmScheduler.scheduleAlarm(this@AlarmActivity, alarm.copy(skipEpochDay = null))

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,7 +20,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,9 +45,9 @@ import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -63,7 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -83,6 +83,7 @@ import com.waketfu.data.RepeatMode
 import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.domain.MathEquationGenerator
 import com.waketfu.ui.components.ClockWheelPicker
+import com.waketfu.ui.components.IntervalWheelPicker
 import com.waketfu.ui.components.SlidingSegmentedControl
 import java.time.Instant
 import java.time.LocalDate
@@ -92,6 +93,12 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val DAY_LABELS = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "Su")
+private val DAY_PRESETS = listOf(
+    "Daily" to setOf(1, 2, 3, 4, 5, 6, 7),
+    "Weekdays" to setOf(1, 2, 3, 4, 5),
+    "Weekends" to setOf(6, 7)
+)
+private val START_DATE_FORMAT = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault())
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -109,13 +116,16 @@ fun AlarmEditorDialog(
     var minute by remember { mutableIntStateOf(initialAlarm.minute) }
     var repeatMode by remember { mutableStateOf(initialAlarm.repeatModeEnum()) }
     var selectedDays by remember { mutableStateOf(initialAlarm.daysList().toSet()) }
+    var daysTouched by remember { mutableStateOf(!isNew) }
     var intervalDays by remember { mutableIntStateOf(initialAlarm.intervalDays.coerceIn(2, 365)) }
-    var intervalText by remember { mutableStateOf(intervalDays.toString()) }
+    var showIntervalInputDialog by remember { mutableStateOf(false) }
+    var intervalInputDraft by remember { mutableStateOf("") }
     val initialAnchorEpochDay = remember(initialAlarm.anchorEpochDay) {
         initialAlarm.anchorEpochDay ?: LocalDate.now().toEpochDay()
     }
     var anchorEpochDay by remember { mutableStateOf(initialAnchorEpochDay) }
     var showStartDatePicker by remember { mutableStateOf(false) }
+    var deleteAfterRinging by remember { mutableStateOf(initialAlarm.deleteAfterRinging) }
     var assignedCodeId by remember { mutableStateOf(initialAlarm.assignedCodeId) }
     var emergencyExitMode by remember { mutableStateOf(initialAlarm.emergencyExitEnum()) }
     var snoozeEnabled by remember { mutableStateOf(initialAlarm.snoozeEnabled) }
@@ -123,31 +133,42 @@ fun AlarmEditorDialog(
     var qrExpanded by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val resolvedIntervalDays = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
+    val effectiveSelectedDays = if (isNew && !daysTouched) {
+        setOf(AlarmScheduleCalculator.smartDefaultDay(hour, minute, ZonedDateTime.now()))
+    } else {
+        selectedDays
+    }
 
     val draft = initialAlarm.copy(
         label = label,
         hour = hour,
         minute = minute,
         repeatMode = repeatMode.name,
-        daysOfWeekCsv = selectedDays.sorted().joinToString(","),
-        intervalDays = resolvedIntervalDays,
+        daysOfWeekCsv = effectiveSelectedDays.sorted().joinToString(","),
+        intervalDays = intervalDays.coerceIn(2, 365),
         anchorEpochDay = anchorEpochDay,
+        deleteAfterRinging = deleteAfterRinging,
         assignedCodeId = assignedCodeId,
         emergencyExitMode = emergencyExitMode.name,
         snoozeEnabled = snoozeEnabled,
         vibrate = vibrate
     )
 
-    val canSave = repeatMode != RepeatMode.DAYS || selectedDays.isNotEmpty()
-    val isDirty = remember(draft, initialAlarm, initialAnchorEpochDay) {
+    val canSave = repeatMode != RepeatMode.DAYS || effectiveSelectedDays.isNotEmpty()
+    val daysChanged = if (isNew && !daysTouched) {
+        false
+    } else {
+        draft.daysOfWeekCsv != initialAlarm.daysList().joinToString(",")
+    }
+    val isDirty = remember(draft, initialAlarm, initialAnchorEpochDay, daysChanged) {
         draft.label.trim() != initialAlarm.label.trim() ||
             draft.hour != initialAlarm.hour ||
             draft.minute != initialAlarm.minute ||
             draft.repeatMode != initialAlarm.repeatMode ||
-            draft.daysOfWeekCsv != initialAlarm.daysList().joinToString(",") ||
+            daysChanged ||
             draft.intervalDays != initialAlarm.intervalDays.coerceIn(2, 365) ||
             draft.anchorEpochDay != initialAnchorEpochDay ||
+            draft.deleteAfterRinging != initialAlarm.deleteAfterRinging ||
             draft.assignedCodeId != initialAlarm.assignedCodeId ||
             draft.emergencyExitMode != initialAlarm.emergencyExitMode ||
             draft.snoozeEnabled != initialAlarm.snoozeEnabled ||
@@ -155,7 +176,7 @@ fun AlarmEditorDialog(
     }
 
     val preview = remember(draft) {
-        if (repeatMode == RepeatMode.DAYS && selectedDays.isEmpty()) emptyList()
+        if (repeatMode == RepeatMode.DAYS && effectiveSelectedDays.isEmpty()) emptyList()
         else AlarmScheduleCalculator.getUpcomingOccurrences(draft, ZonedDateTime.now(), 3)
     }
 
@@ -231,11 +252,11 @@ fun AlarmEditorDialog(
                             onSelect = { repeatMode = it }
                         )
 
-                        // Generous min-height keeps Once / Days / Every X days + Start date steady without clipping
+                        // Generous min-height keeps Once / Days / Every X days steady without jumping or clipping
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 104.dp),
+                                .heightIn(min = 148.dp),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             AnimatedContent(
@@ -245,26 +266,92 @@ fun AlarmEditorDialog(
                             ) { mode ->
                                 when (mode) {
                                     RepeatMode.ONCE -> {
-                                        Text(
-                                            text = preview.firstOrNull()?.let {
-                                                "Rings once on ${AlarmScheduleCalculator.formatShortDate(it)}"
-                                            } ?: "Rings once at the next matching time.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Text(
+                                                text = preview.firstOrNull()?.let {
+                                                    "Rings once on ${AlarmScheduleCalculator.formatShortDate(it)}"
+                                                } ?: "Rings once at the next matching time.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Delete after ringing",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                                Switch(
+                                                    checked = deleteAfterRinging,
+                                                    onCheckedChange = { deleteAfterRinging = it }
+                                                )
+                                            }
+                                        }
                                     }
 
                                     RepeatMode.DAYS -> {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                DAY_PRESETS.forEach { (presetLabel, presetDays) ->
+                                                    val matches = effectiveSelectedDays == presetDays
+                                                    Surface(
+                                                        onClick = {
+                                                            daysTouched = true
+                                                            selectedDays = presetDays
+                                                        },
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = if (matches) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                                        },
+                                                        contentColor = if (matches) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        border = if (matches) null else BorderStroke(
+                                                            1.dp,
+                                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                                        ),
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(34.dp)
+                                                    ) {
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.fillMaxSize()
+                                                        ) {
+                                                            Text(
+                                                                text = presetLabel,
+                                                                style = MaterialTheme.typography.labelMedium,
+                                                                fontWeight = if (matches) FontWeight.Bold else FontWeight.Medium,
+                                                                maxLines = 1
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 DAY_LABELS.forEach { (dayNum, labelText) ->
-                                                    val active = dayNum in selectedDays
+                                                    val active = dayNum in effectiveSelectedDays
                                                     Surface(
                                                         onClick = {
-                                                            selectedDays = if (active) selectedDays - dayNum else selectedDays + dayNum
+                                                            val base = effectiveSelectedDays
+                                                            daysTouched = true
+                                                            selectedDays = if (active) base - dayNum else base + dayNum
                                                         },
                                                         shape = RoundedCornerShape(12.dp),
                                                         color = if (active) {
@@ -296,7 +383,7 @@ fun AlarmEditorDialog(
                                                     }
                                                 }
                                             }
-                                            if (selectedDays.isEmpty()) {
+                                            if (effectiveSelectedDays.isEmpty()) {
                                                 Text(
                                                     "Pick at least one weekday.",
                                                     style = MaterialTheme.typography.labelSmall,
@@ -316,86 +403,36 @@ fun AlarmEditorDialog(
 
                                     RepeatMode.INTERVAL -> {
                                         val anchorDate = LocalDate.ofEpochDay(anchorEpochDay)
-                                        val today = LocalDate.now()
-                                        val anchorLabel = when (anchorDate) {
-                                            today -> "Today"
-                                            today.minusDays(1) -> "Yesterday"
-                                            today.plusDays(1) -> "Tomorrow"
-                                            else -> anchorDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))
-                                        }
-                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        val anchorLabel = anchorDate.format(START_DATE_FORMAT)
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
                                             Row(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                                horizontalArrangement = Arrangement.Center
                                             ) {
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val base = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
-                                                        val next = (base - 1).coerceAtLeast(2)
-                                                        intervalDays = next
-                                                        intervalText = next.toString()
-                                                    }
-                                                ) {
-                                                    Text("−")
-                                                }
                                                 Text(
                                                     text = "Every",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
-                                                OutlinedTextField(
-                                                    value = intervalText,
-                                                    onValueChange = { raw ->
-                                                        if (raw.isEmpty() || (raw.length <= 3 && raw.all(Char::isDigit))) {
-                                                            intervalText = raw
-                                                            val parsed = raw.toIntOrNull()
-                                                            if (parsed != null && parsed in 2..365) {
-                                                                intervalDays = parsed
-                                                            }
-                                                        }
-                                                    },
-                                                    singleLine = true,
-                                                    textStyle = MaterialTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        textAlign = TextAlign.Center
-                                                    ),
-                                                    keyboardOptions = KeyboardOptions(
-                                                        keyboardType = KeyboardType.Number,
-                                                        imeAction = ImeAction.Done
-                                                    ),
-                                                    keyboardActions = KeyboardActions(
-                                                        onDone = {
-                                                            val clamped = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
-                                                            intervalDays = clamped
-                                                            intervalText = clamped.toString()
-                                                        }
-                                                    ),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                    modifier = Modifier
-                                                        .width(72.dp)
-                                                        .onFocusChanged { state ->
-                                                            if (!state.isFocused) {
-                                                                val clamped = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
-                                                                intervalDays = clamped
-                                                                intervalText = clamped.toString()
-                                                            }
-                                                        }
+                                                Spacer(Modifier.width(12.dp))
+                                                IntervalWheelPicker(
+                                                    value = intervalDays,
+                                                    onValueChange = { intervalDays = it },
+                                                    onTapToType = {
+                                                        intervalInputDraft = intervalDays.toString()
+                                                        showIntervalInputDialog = true
+                                                    }
                                                 )
+                                                Spacer(Modifier.width(12.dp))
                                                 Text(
                                                     text = "days",
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val base = intervalText.toIntOrNull()?.coerceIn(2, 365) ?: intervalDays
-                                                        val next = (base + 1).coerceAtMost(365)
-                                                        intervalDays = next
-                                                        intervalText = next.toString()
-                                                    }
-                                                ) {
-                                                    Text("+")
-                                                }
                                             }
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
@@ -404,20 +441,29 @@ fun AlarmEditorDialog(
                                             ) {
                                                 Text(
                                                     text = "Start date",
-                                                    style = MaterialTheme.typography.bodySmall,
+                                                    style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
-                                                OutlinedButton(
-                                                    onClick = { showStartDatePicker = true },
-                                                    shape = RoundedCornerShape(12.dp)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically
                                                 ) {
-                                                    Icon(
-                                                        Icons.Default.CalendarMonth,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(16.dp)
+                                                    Text(
+                                                        text = anchorLabel,
+                                                        style = MaterialTheme.typography.labelLarge,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .clickable { showStartDatePicker = true }
+                                                            .padding(horizontal = 8.dp, vertical = 6.dp)
                                                     )
-                                                    Spacer(Modifier.size(6.dp))
-                                                    Text(anchorLabel, style = MaterialTheme.typography.labelLarge)
+                                                    IconButton(onClick = { showStartDatePicker = true }) {
+                                                        Icon(
+                                                            Icons.Default.CalendarMonth,
+                                                            contentDescription = "Choose start date",
+                                                            tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                    }
                                                 }
                                             }
                                             if (preview.isNotEmpty()) {
@@ -639,5 +685,60 @@ fun AlarmEditorDialog(
         ) {
             DatePicker(state = pickerState)
         }
+    }
+
+    if (showIntervalInputDialog) {
+        val parsed = intervalInputDraft.toIntOrNull()
+        val isValid = parsed != null && parsed in 2..365
+        AlertDialog(
+            onDismissRequest = { showIntervalInputDialog = false },
+            title = { Text("Repeat interval") },
+            text = {
+                OutlinedTextField(
+                    value = intervalInputDraft,
+                    onValueChange = { raw ->
+                        if (raw.isEmpty() || (raw.length <= 3 && raw.all(Char::isDigit))) {
+                            intervalInputDraft = raw
+                        }
+                    },
+                    label = { Text("Days (2–365)") },
+                    singleLine = true,
+                    isError = intervalInputDraft.isNotEmpty() && !isValid,
+                    textStyle = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (isValid && parsed != null) {
+                                intervalDays = parsed
+                                showIntervalInputDialog = false
+                            }
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = isValid,
+                    onClick = {
+                        if (parsed != null) {
+                            intervalDays = parsed.coerceIn(2, 365)
+                        }
+                        showIntervalInputDialog = false
+                    }
+                ) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showIntervalInputDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
