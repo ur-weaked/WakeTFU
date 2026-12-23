@@ -1,0 +1,3 @@
+- Improved on-time alarm delivery in the background by launching the ringing service directly.
+- Simplified the alarm background setup and removed an extra system permission and unused wake flags.
+- Automatically clears older scheduled alarm triggers when updating or saving alarms.

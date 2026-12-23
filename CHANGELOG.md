@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.7-beta (versionCode 15)
+
+### Fixed
+- **More reliable background wake-ups:** Scheduled alarms now start the ringing service directly instead of hopping through an extra receiver, improving on-time delivery while the app is in the background.
+
+### Improved
+- **Cleaner background profile:** Simplified the foreground ringing configuration and removed extra background wake flags and an unneeded system permission.
+- **Upgrade cleanup:** Automatically clears older scheduled triggers when updating or re-saving an alarm so duplicates never fire.
+
 ## 0.3.6-beta (versionCode 14)
 
 ### Changed
