@@ -49,6 +49,15 @@ class AlarmActivity : ComponentActivity() {
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
 
+        lifecycleScope.launch {
+            AlarmService.stopEvents.collect { stoppedId ->
+                if (stoppedId <= 0L || stoppedId == currentAlarmId) {
+                    isRinging = false
+                    finish()
+                }
+            }
+        }
+
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
             val systemDark = isSystemInDarkTheme()

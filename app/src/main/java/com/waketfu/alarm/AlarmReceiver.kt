@@ -3,8 +3,8 @@ package com.waketfu.alarm
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.ContextCompat
 import com.waketfu.WakeTFUApp
-import com.waketfu.data.RepeatMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +23,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             AlarmScheduler.ACTION_UPCOMING_REMINDER -> handleUpcomingReminder(app, intent, alarmId)
-            AlarmScheduler.ACTION_CANCEL_SNOOZE -> handleCancelSnooze(app, alarmId)
+            AlarmScheduler.ACTION_CANCEL_SNOOZE -> handleCancelSnooze(app, intent, alarmId)
         }
     }
 
@@ -48,30 +48,25 @@ class AlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun handleCancelSnooze(app: Context, alarmId: Long) {
+    private fun handleCancelSnooze(app: Context, intent: Intent, alarmId: Long) {
         AlarmScheduler.cancelSnooze(app, alarmId)
-        AlarmEventLog.record(app, "Snooze cancelled #$alarmId")
+        AlarmEventLog.record(app, "Snooze ended #$alarmId (re-ringing)")
 
-        val pendingResult = goAsync()
-        val wakeApp = app as? WakeTFUApp
-        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
-            try {
-                val alarm = runCatching { wakeApp?.repository?.getAlarm(alarmId) }.getOrNull()
-                if (alarm != null) {
-                    if (alarm.repeatModeEnum() == RepeatMode.ONCE) {
-                        AlarmScheduler.cancelAlarm(app, alarm.id)
-                        if (alarm.deleteAfterRinging) {
-                            wakeApp?.repository?.deleteAlarm(alarm)
-                        } else {
-                            wakeApp?.repository?.setAlarmEnabled(alarm.id, false)
-                        }
-                    } else if (alarm.enabled) {
-                        AlarmScheduler.scheduleAlarm(app, alarm)
-                    }
-                }
-            } finally {
-                pendingResult.finish()
-            }
+        // Re-open the ringing screen immediately so QR/math dismissal cannot be bypassed via the notification.
+        val label = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "Alarm" } ?: "Alarm"
+        val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val snoozeEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
+        val ringIntent = Intent(app, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, true)
+            putExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+            putExtra(AlarmScheduler.EXTRA_OPEN_IMMEDIATELY, true)
+            putExtra(AlarmScheduler.EXTRA_LABEL, label)
+            putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, snoozeEnabled)
+            putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, System.currentTimeMillis())
         }
+        runCatching { ContextCompat.startForegroundService(app, ringIntent) }
     }
 }

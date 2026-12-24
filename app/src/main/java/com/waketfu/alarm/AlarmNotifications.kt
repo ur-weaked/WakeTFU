@@ -107,14 +107,15 @@ object AlarmNotifications {
         context: Context,
         alarmId: Long,
         label: String,
-        triggerMillis: Long
+        triggerMillis: Long,
+        vibrate: Boolean = true
     ) {
         if (alarmId <= 0L) return
         runCatching {
             ensureSnoozeChannel(context)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val timeText = formatClockTime(context, triggerMillis)
-            val displayLabel = label.ifBlank { "Untitled alarm" }
+            val displayLabel = label.ifBlank { "Alarm" }
             val openPending = PendingIntent.getActivity(
                 context,
                 alarmId.toInt() + SNOOZE_OFFSET,
@@ -124,6 +125,9 @@ object AlarmNotifications {
             val cancelIntent = Intent(context, AlarmReceiver::class.java).apply {
                 action = AlarmScheduler.ACTION_CANCEL_SNOOZE
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                putExtra(AlarmScheduler.EXTRA_LABEL, displayLabel)
+                putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+                putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
             }
             val cancelPending = PendingIntent.getBroadcast(
                 context,
@@ -142,7 +146,7 @@ object AlarmNotifications {
                 .setOngoing(true)
                 .setSilent(true)
                 .setContentIntent(openPending)
-                .addAction(0, "Cancel snooze", cancelPending)
+                .addAction(0, "Tap to stop now", cancelPending)
                 .build()
             manager.notify(alarmId.toInt() + SNOOZE_OFFSET, notification)
         }

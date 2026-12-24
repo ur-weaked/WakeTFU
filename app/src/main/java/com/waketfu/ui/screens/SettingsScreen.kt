@@ -565,13 +565,15 @@ fun SettingsScreen(
                     ) {
                         LeadingCircleBadge(
                             icon = Icons.Default.DoNotDisturbOff,
-                            containerColor = when {
-                                dndGranted -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
-                                else -> MaterialTheme.colorScheme.secondaryContainer
+                            containerColor = if (dndGranted) {
+                                MaterialTheme.colorScheme.secondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
                             },
-                            contentColor = when {
-                                dndGranted -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-                                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                            contentColor = if (dndGranted) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onTertiaryContainer
                             }
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -594,7 +596,11 @@ fun SettingsScreen(
                             text = if (dndGranted) "On" else "Allow",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (dndGranted) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.tertiary
+                            }
                         )
                     }
                 }

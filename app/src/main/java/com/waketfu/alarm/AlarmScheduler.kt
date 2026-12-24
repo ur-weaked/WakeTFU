@@ -26,6 +26,7 @@ object AlarmScheduler {
     const val EXTRA_VIBRATE = "extra_vibrate"
     const val EXTRA_SNOOZE_ENABLED = "extra_snooze_enabled"
     const val EXTRA_SCHEDULED_AT_MILLIS = "extra_scheduled_at_millis"
+    const val EXTRA_OPEN_IMMEDIATELY = "extra_open_immediately"
 
     const val ACTION_UPCOMING_REMINDER = "com.waketfu.ACTION_UPCOMING_REMINDER"
     const val ACTION_CANCEL_SNOOZE = "com.waketfu.ACTION_CANCEL_SNOOZE"
@@ -108,7 +109,8 @@ object AlarmScheduler {
             context = context,
             alarmId = alarmId,
             label = displayLabel,
-            triggerMillis = triggerMillis
+            triggerMillis = triggerMillis,
+            vibrate = vibrate
         )
         val timeText = AlarmNotifications.formatClockTime(context, triggerMillis)
         AlarmEventLog.record(context, "Snoozed #$alarmId until $timeText (${safeMinutes}m)")
@@ -120,6 +122,7 @@ object AlarmScheduler {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelPending(context, manager, alarmId, isSnooze = true)
         AlarmNotifications.cancelSnoozeNotification(context, alarmId)
+        ClockWidgetProvider.refresh(context)
     }
 
     fun cancelAlarm(context: Context, alarmId: Long) {

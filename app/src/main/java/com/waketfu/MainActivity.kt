@@ -101,10 +101,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        if (intent?.getBooleanExtra(EXTRA_OPEN_NEW_ALARM, false) == true) {
-            openNewAlarmRequest = true
-            intent.removeExtra(EXTRA_OPEN_NEW_ALARM)
-        }
+        consumeNewAlarmIntent(intent)
 
         setContent {
             val vm: MainViewModel = viewModel()
@@ -140,9 +137,17 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_NEW_ALARM, false)) {
+        consumeNewAlarmIntent(intent)
+    }
+
+    private fun consumeNewAlarmIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val fromExtra = incoming.getBooleanExtra(EXTRA_OPEN_NEW_ALARM, false)
+        val fromShortcut = incoming.action == ACTION_NEW_ALARM
+        if (fromExtra || fromShortcut) {
             openNewAlarmRequest = true
-            intent.removeExtra(EXTRA_OPEN_NEW_ALARM)
+            incoming.removeExtra(EXTRA_OPEN_NEW_ALARM)
+            if (fromShortcut) incoming.action = Intent.ACTION_MAIN
         }
     }
 
@@ -157,6 +162,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_NEW_ALARM = "extra_open_new_alarm"
+        const val ACTION_NEW_ALARM = "com.waketfu.ACTION_NEW_ALARM"
     }
 }
 

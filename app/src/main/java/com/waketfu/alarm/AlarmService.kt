@@ -29,6 +29,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -82,11 +85,13 @@ class AlarmService : Service() {
             }
 
             ACTION_STOP_RINGING -> {
-                val stoppedId = activeAlarmId
+                val stoppedId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, activeAlarmId)
+                    .takeIf { it > 0L } ?: activeAlarmId
                 activeDeliveryJob?.cancel()
                 activeDeliveryJob = null
                 pendingDeliveryCount = 0
                 shutdownPlaybackAndSession()
+                _stopEvents.tryEmit(stoppedId)
                 stopSelfIfIdle()
                 if (stoppedId > 0L) {
                     AlarmEventLog.record(this, "Stopped #$stoppedId")
@@ -105,6 +110,7 @@ class AlarmService : Service() {
         val alarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         val isTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        val openImmediately = intent.getBooleanExtra(AlarmScheduler.EXTRA_OPEN_IMMEDIATELY, false)
         val bundledLabel = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "WakeTFU!" } ?: "WakeTFU!"
         val bundledVibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
         val bundledSnoozeEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
@@ -156,6 +162,7 @@ class AlarmService : Service() {
                                 alarmId = alarmId,
                                 isSnooze = isSnooze,
                                 isTest = isTest,
+                                openImmediately = openImmediately,
                                 bundledLabel = bundledLabel,
                                 bundledVibrate = bundledVibrate,
                                 bundledSnoozeEnabled = bundledSnoozeEnabled,
@@ -171,6 +178,7 @@ class AlarmService : Service() {
                         alarmId = alarmId,
                         isSnooze = isSnooze,
                         isTest = isTest,
+                        openImmediately = openImmediately,
                         bundledLabel = bundledLabel,
                         bundledVibrate = bundledVibrate,
                         bundledSnoozeEnabled = bundledSnoozeEnabled,
@@ -185,6 +193,7 @@ class AlarmService : Service() {
         alarmId: Long,
         isSnooze: Boolean,
         isTest: Boolean,
+        openImmediately: Boolean,
         bundledLabel: String,
         bundledVibrate: Boolean,
         bundledSnoozeEnabled: Boolean,
@@ -202,7 +211,7 @@ class AlarmService : Service() {
         startAudioWithFallback()
         if (shouldVibrate) startVibration()
 
-        val launchFullScreen = isTest || DeviceDiagnostics.isDeviceLockedOrScreenOff(this)
+        val launchFullScreen = isTest || openImmediately || DeviceDiagnostics.isDeviceLockedOrScreenOff(this)
         AlarmEventLog.record(
             this,
             "${if (isTest) "Test ring" else "Ringing"} #$alarmId (${if (launchFullScreen) "full" else "banner"})"
@@ -483,7 +492,10 @@ class AlarmService : Service() {
             .setContentIntent(fullScreenPendingIntent)
 
         if (isTest) {
-            val stopIntent = Intent(this, AlarmService::class.java).apply { action = ACTION_STOP_RINGING }
+            val stopIntent = Intent(this, AlarmService::class.java).apply {
+                action = ACTION_STOP_RINGING
+                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            }
             val stopPending = PendingIntent.getService(
                 this,
                 FALLBACK_NOTIFICATION_ID + 2,
@@ -504,6 +516,8 @@ class AlarmService : Service() {
         const val ACTION_RESUME_RINGING = "com.waketfu.ACTION_RESUME_RINGING"
         const val ACTION_STOP_RINGING = "com.waketfu.ACTION_STOP_RINGING"
         private const val FALLBACK_NOTIFICATION_ID = 900_001
+        private val _stopEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
+        val stopEvents: SharedFlow<Long> = _stopEvents.asSharedFlow()
 
         fun ensureRingingChannel(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

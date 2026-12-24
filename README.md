@@ -48,7 +48,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 
 ## Compatibility & License
 
-- **Current version:** `0.5.1-beta` (beta)
+- **Current version:** `0.5.3-beta` (beta)
 - **Requires:** Android 8.0 or newer
 - **Package ID:** `wake.tfu.alarm`
 - **License:** [MIT](LICENSE)
