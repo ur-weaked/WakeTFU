@@ -3,9 +3,9 @@
 ## 0.5.4-beta (versionCode 19)
 
 ### Changed
-- **Compact Next alarm card:** Removed the redundant **Current time** block and moved **Next alarm** (or **No active alarms**) into the top row beside the emblem for a cleaner, shorter header.
+- **Compact Next alarm card:** Removed the redundant **Current time** block and moved **Next alarm** (with the date stacked neatly underneath) or **No active alarms** beside the emblem.
 - **Single-line Save changes popup:** Added a top-right **×** button to keep editing, keeping **Discard** and **Save** cleanly on one bottom row.
-- **Clock widget alignment:** Matched the alarm bell icon height to the date and time digits, aligned it cleanly on the baseline, and pulled the second line closer beneath the clock without changing text sizes.
+- **Side-by-side `4×1` clock widget:** Placed the stacked date and compact next-alarm time (with a balanced monochrome WakeTFU! icon and weekday when upcoming) right beside the clock for cleaner spacing and alignment across launchers.
 
 ## 0.5.3-beta (versionCode 18)
 

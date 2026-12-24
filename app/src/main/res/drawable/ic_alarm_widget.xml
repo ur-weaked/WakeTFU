@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Scaled inside its 16dp canvas so the visible glyph matches 16sp digit height and baseline -->
+    <group
+        android:pivotX="12"
+        android:pivotY="12"
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateY="0.23">
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.13"
+            android:strokeLineCap="round"
+            android:pathData="M3.40,5.85Q3.63,2.33 7.52,2.11" />
+        <path
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="2.13"
+            android:strokeLineCap="round"
+            android:pathData="M20.60,5.85Q20.37,2.33 16.48,2.11" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M12.0,5.01A8.97,8.97 0 1,1 11.99,5.01Z M12.0,8.37C13.03,8.37 13.86,9.20 13.86,10.23L13.41,15.10C13.35,15.84 12.74,16.41 12.0,16.41C11.26,16.41 10.65,15.84 10.59,15.10L10.14,10.23C10.14,9.20 10.97,8.37 12.0,8.37Z M12.0,17.79A1.61,1.61 0 1,1 11.99,17.79Z" />
+    </group>
+</vector>

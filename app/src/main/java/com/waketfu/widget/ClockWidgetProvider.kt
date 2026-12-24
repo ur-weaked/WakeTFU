@@ -12,9 +12,7 @@ import android.provider.AlarmClock
 import android.widget.RemoteViews
 import com.waketfu.MainActivity
 import com.waketfu.R
-import com.waketfu.WakeTFUApp
 import com.waketfu.data.SettingsStore
-import com.waketfu.domain.AlarmScheduleCalculator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,12 +20,11 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Flush-left home-screen clock widget with three tap targets:
+ * 4x1 side-by-side home-screen clock widget with three tap targets:
  * - Big clock -> device's stock Clock app (excluding WakeTFU! to avoid chooser; falls back to WakeTFU!)
  * - Date (EEE, dd MMM) -> device Calendar app opened to today
  * - Next alarm / "Set alarm" -> WakeTFU! (opens New Alarm editor when no alarm is set anywhere)
@@ -123,16 +120,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
                 val zoned = Instant.ofEpochMilli(nextInfo.triggerTime).atZone(ZoneId.systemDefault())
                 val timePart = (if (use24Hour) timeFmt24 else timeFmt12).format(zoned)
                 val dayPart = if (zoned.toLocalDate() != LocalDate.now()) "${dayFmt.format(zoned)} " else ""
-                val ownLabel = if (nextInfo.showIntent?.creatorPackage == context.packageName) {
-                    resolveWakeTfuNextLabel(context)
-                } else {
-                    null
-                }
-                if (!ownLabel.isNullOrBlank()) {
-                    "$ownLabel $dayPart$timePart"
-                } else {
-                    "$dayPart$timePart"
-                }
+                "$dayPart$timePart"
             } else {
                 "Set alarm"
             }
@@ -146,13 +134,6 @@ class ClockWidgetProvider : AppWidgetProvider() {
             )
             return views
         }
-
-        private suspend fun resolveWakeTfuNextLabel(context: Context): String? = runCatching {
-            val app = context.applicationContext as? WakeTFUApp ?: return@runCatching null
-            val enabled = app.repository.getEnabledAlarms()
-            val next = AlarmScheduleCalculator.getNextAlarmAcrossAll(enabled, ZonedDateTime.now())
-            next?.first?.label?.trim()?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
 
         private fun buildClockPendingIntent(context: Context): PendingIntent {
             val showAlarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {

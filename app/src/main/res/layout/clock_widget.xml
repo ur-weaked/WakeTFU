@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:gravity="center_vertical|start"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:paddingStart="8dp"
     android:paddingEnd="8dp">
 
@@ -25,20 +25,23 @@
         android:textSize="66sp" />
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="-16dp"
-        android:gravity="bottom|start"
-        android:orientation="horizontal">
+        android:layout_marginStart="16dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical|start"
+        android:orientation="vertical">
 
         <TextClock
             android:id="@+id/widget_date"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:fontFamily="sans-serif-medium"
             android:format12Hour="EEE, dd MMM"
             android:format24Hour="EEE, dd MMM"
             android:includeFontPadding="false"
+            android:maxLines="1"
             android:shadowColor="#80000000"
             android:shadowDx="0"
             android:shadowDy="1"
@@ -51,19 +54,18 @@
             android:id="@+id/widget_alarm_container"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="14dp"
-            android:gravity="bottom"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical|start"
             android:orientation="horizontal">
 
             <ImageView
                 android:id="@+id/widget_alarm_icon"
-                android:layout_width="12dp"
-                android:layout_height="12dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:layout_marginEnd="5dp"
-                android:layout_marginBottom="3dp"
                 android:contentDescription="Next alarm"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_alarm_notif"
+                android:src="@drawable/ic_alarm_widget"
                 android:tint="#F2FFFFFF" />
 
             <TextView
