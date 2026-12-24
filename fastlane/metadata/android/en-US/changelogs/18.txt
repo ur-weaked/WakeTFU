@@ -1,5 +1,6 @@
-- Fixed snooze notification: "Tap to stop now" re-opens the ringing alarm so QR/math dismissal stays enforced
-- "Stop test" in the notification now closes the test ringing screen immediately
-- Updated DND volume override badge to neutral when on and amber when off
-- Refreshed the clock widget to a lighter, taller 4x1 layout with a larger date line and bell icon
+- Fixed snooze notification: "Tap to stop now" re-opens the ringing alarm for QR/math dismissal
+- "Stop test" now closes the test ringing screen immediately
+- Math exit now avoids negative answers and auto-opens the numeric keypad
+- Kept the DND badge neutral to match Preferences (only "Allow" is amber)
+- Larger, tighter 4x1 clock widget with clean spacing, plus slightly larger app text and Snooze label
 - Added a "New alarm" launcher shortcut

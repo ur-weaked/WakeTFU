@@ -565,16 +565,8 @@ fun SettingsScreen(
                     ) {
                         LeadingCircleBadge(
                             icon = Icons.Default.DoNotDisturbOff,
-                            containerColor = if (dndGranted) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.tertiaryContainer
-                            },
-                            contentColor = if (dndGranted) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            }
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -937,7 +929,7 @@ fun SettingsScreen(
                         upcomingAlarms.forEach { (alarm, nextDate) ->
                             val (t, p) = formatClock(alarm.hour, alarm.minute, settings.use24HourFormat)
                             val clockText = if (p.isNotEmpty()) "$t $p" else t
-                            val labelPart = alarm.label.ifBlank { "Untitled alarm" }
+                            val labelPart = alarm.label.ifBlank { "Alarm" }
                             val rel = AlarmScheduleCalculator.formatRelativeDate(nextDate, eventsNow)
                             val countdown = AlarmScheduleCalculator.formatCountdown(nextDate, eventsNow)
                             Text(

@@ -5,11 +5,13 @@
 ### Fixed
 - **Snooze notification lock:** Tapping **Tap to stop now** on an active snooze notification now immediately re-opens the ringing alarm instead of silencing it, keeping QR code and math dismissal enforced.
 - **Test alarm dismissal:** Tapping **Stop test** in the test alarm notification now closes the ringing screen automatically without requiring QR or math, while keeping the ringing screen identical to real alarms.
-- **Snooze fallback label:** Blank alarm labels on snooze notifications now show **Alarm** for consistency.
+- **Math exit keypad:** Hard subtraction no longer produces negative answers, so math exit prompts always auto-focus a numeric keypad.
+- **Consistent blank alarm labels:** Blank alarm labels on snooze notifications and upcoming alarm events now show **Alarm**.
 
 ### Changed
-- **Clock widget sizing & typography:** Switched the home-screen clock widget to a cleaner, lighter, taller `4×1` layout with a larger date line and bell icon (still resizable).
-- **DND volume override badge:** Matches **Preferences** when allowed (neutral) and **Permissions** when not allowed (amber **Allow**).
+- **Clock widget sizing & spacing:** Switched the home-screen clock widget to a cleaner, lighter, taller `4×1` layout with a larger, tighter date and alarm line separated by clean spacing instead of a dot (still resizable).
+- **DND volume override badge:** Keeps the icon badge neutral to match **Preferences** while coloring only the **Allow** / **On** status text.
+- **Improved readability:** Slightly increased base text sizes across the app and enlarged the **Snooze** label on the ringing screen.
 
 ### Added
 - **New alarm launcher shortcut:** Long-press the app icon to jump straight into creating a new alarm.

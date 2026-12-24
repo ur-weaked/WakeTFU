@@ -37,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -246,19 +248,27 @@ fun LockGateDialog(
                                 fontSize = 30.sp,
                                 fontWeight = FontWeight.Bold
                             )
-                            val allowNeg = MathEquationGenerator.canProduceNegative(exitMode, mathSettings)
+                            val answerFocusRequester = remember { FocusRequester() }
+                            LaunchedEffect(mode, eqIndex) {
+                                if (mode == LockVerifyMode.MATH) {
+                                    delay(100)
+                                    runCatching { answerFocusRequester.requestFocus() }
+                                }
+                            }
                             OutlinedTextField(
                                 value = answerInput,
                                 onValueChange = {
                                     answerInput = it
                                     mathError = null
                                 },
-                                label = { Text(if (allowNeg) "Answer (− allowed)" else "Answer") },
+                                label = { Text("Answer") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(
-                                    keyboardType = if (allowNeg) KeyboardType.Text else KeyboardType.Number
+                                    keyboardType = KeyboardType.Number
                                 ),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(answerFocusRequester)
                             )
                             mathError?.let {
                                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

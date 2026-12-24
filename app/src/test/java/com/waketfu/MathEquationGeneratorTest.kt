@@ -63,4 +63,17 @@ class MathEquationGeneratorTest {
         assertTrue(MathEquationGenerator.matchesAlarmQr("KITCHEN-01", " KITCHEN-01 "))
         assertFalse(MathEquationGenerator.matchesAlarmQr("KITCHEN-01", "BATHROOM-02"))
     }
+
+    @Test
+    fun hardSubtractionAlwaysPositive() {
+        val settings = GlobalMathSettings(
+            problemCount = 20,
+            add = false,
+            subtract = true,
+            multiply = false,
+            divide = false
+        )
+        val equations = MathEquationGenerator.generateSet(EmergencyExitMode.HARD, settings, Random(99))
+        assertTrue(equations.all { it.op == MathOp.SUB && it.answer > 0 && it.left - it.right == it.answer })
+    }
 }

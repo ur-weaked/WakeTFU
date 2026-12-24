@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -338,7 +340,11 @@ fun RingingScreen(
 
                                 if (alarm?.snoozeEnabled == true) {
                                     TextButton(onClick = onSnooze) {
-                                        Text("Snooze (${alarm.snoozeMinutes} min)")
+                                        Text(
+                                            text = "Snooze (${alarm.snoozeMinutes} min)",
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
                                     }
                                 }
                             }
@@ -603,19 +609,27 @@ fun RingingScreen(
                                     style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum")
                                 )
 
-                                val allowNeg = MathEquationGenerator.canProduceNegative(exitMode, mathSettings)
+                                val answerFocusRequester = remember { FocusRequester() }
+                                LaunchedEffect(currentPhase, equationIndex) {
+                                    if (currentPhase == RingPhase.MATH) {
+                                        delay(120)
+                                        runCatching { answerFocusRequester.requestFocus() }
+                                    }
+                                }
                                 OutlinedTextField(
                                     value = answerInput,
                                     onValueChange = {
                                         answerInput = it
                                         mathError = null
                                     },
-                                    label = { Text(if (allowNeg) "Answer (negative allowed)" else "Answer") },
+                                    label = { Text("Answer") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(
-                                        keyboardType = if (allowNeg) KeyboardType.Text else KeyboardType.Number
+                                        keyboardType = KeyboardType.Number
                                     ),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(answerFocusRequester)
                                 )
 
                                 mathError?.let { errorText ->

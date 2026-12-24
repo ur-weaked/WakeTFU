@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 /**
  * Direct-Boot-aware broadcast receiver handling:
  * - 30-minute upcoming alarm notifications
- * - Active snooze cancellation from the snooze notification action button
+ * - Re-ringing an active snooze when "Tap to stop now" is pressed
  */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

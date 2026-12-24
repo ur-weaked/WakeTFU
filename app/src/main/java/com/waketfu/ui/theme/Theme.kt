@@ -14,9 +14,11 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import com.waketfu.R
 
@@ -30,22 +32,28 @@ val NunitoFontFamily = FontFamily(
 
 private val BaseTypography = Typography()
 
+private fun TextStyle.nunito(bumpSp: Float = 0f): TextStyle = copy(
+    fontFamily = NunitoFontFamily,
+    fontSize = (fontSize.value + bumpSp).sp,
+    lineHeight = (lineHeight.value + bumpSp).sp
+)
+
 val WakeTFUTypography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = NunitoFontFamily),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = NunitoFontFamily),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = NunitoFontFamily),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = NunitoFontFamily),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = NunitoFontFamily),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = NunitoFontFamily),
-    titleLarge = BaseTypography.titleLarge.copy(fontFamily = NunitoFontFamily),
-    titleMedium = BaseTypography.titleMedium.copy(fontFamily = NunitoFontFamily),
-    titleSmall = BaseTypography.titleSmall.copy(fontFamily = NunitoFontFamily),
-    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = NunitoFontFamily),
-    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = NunitoFontFamily),
-    bodySmall = BaseTypography.bodySmall.copy(fontFamily = NunitoFontFamily),
-    labelLarge = BaseTypography.labelLarge.copy(fontFamily = NunitoFontFamily),
-    labelMedium = BaseTypography.labelMedium.copy(fontFamily = NunitoFontFamily),
-    labelSmall = BaseTypography.labelSmall.copy(fontFamily = NunitoFontFamily)
+    displayLarge = BaseTypography.displayLarge.nunito(),
+    displayMedium = BaseTypography.displayMedium.nunito(),
+    displaySmall = BaseTypography.displaySmall.nunito(),
+    headlineLarge = BaseTypography.headlineLarge.nunito(),
+    headlineMedium = BaseTypography.headlineMedium.nunito(),
+    headlineSmall = BaseTypography.headlineSmall.nunito(),
+    titleLarge = BaseTypography.titleLarge.nunito(1.5f),
+    titleMedium = BaseTypography.titleMedium.nunito(1.5f),
+    titleSmall = BaseTypography.titleSmall.nunito(1.5f),
+    bodyLarge = BaseTypography.bodyLarge.nunito(1.5f),
+    bodyMedium = BaseTypography.bodyMedium.nunito(1.5f),
+    bodySmall = BaseTypography.bodySmall.nunito(1.5f),
+    labelLarge = BaseTypography.labelLarge.nunito(1.5f),
+    labelMedium = BaseTypography.labelMedium.nunito(1.5f),
+    labelSmall = BaseTypography.labelSmall.nunito(1.5f)
 )
 
 private val LightColors = lightColorScheme(

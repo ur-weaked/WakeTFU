@@ -38,9 +38,6 @@ object MathEquationGenerator {
             "${settings.problemCount.coerceIn(1, 20)} ${mode.label} (${formatOperatorSymbols(settings)})"
         }
 
-    fun canProduceNegative(mode: EmergencyExitMode, settings: GlobalMathSettings): Boolean =
-        mode == EmergencyExitMode.HARD && settings.subtract
-
     fun matchesAlarmQr(assignedPayload: String?, scannedRawValue: String): Boolean {
         if (scannedRawValue.isBlank()) return false
         if (assignedPayload == null) return true
@@ -84,8 +81,8 @@ object MathEquationGenerator {
                 MathEquation(a, b, MathOp.SUB, a - b)
             }
             EmergencyExitMode.HARD -> {
-                val a = random.nextInt(15, 160)
-                val b = random.nextInt(15, 160)
+                val a = random.nextInt(50, 250)
+                val b = random.nextInt(15, a)
                 MathEquation(a, b, MathOp.SUB, a - b)
             }
             else -> {
