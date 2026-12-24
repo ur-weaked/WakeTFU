@@ -153,32 +153,31 @@ fun AlarmsScreen(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.Top
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
                                         text = "Next alarm · $rel",
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.alignByBaseline()
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                     if (rel == "Today" || rel == "Tomorrow") {
                                         Text(
                                             text = AlarmScheduleCalculator.formatShortDate(nextDate),
-                                            fontSize = 13.sp,
-                                            lineHeight = 13.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                                            modifier = Modifier.alignByBaseline()
+                                            maxLines = 1,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f)
                                         )
                                     }
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(12.dp))
                                 Icon(
                                     painter = painterResource(R.drawable.ic_alarm_emblem),
                                     contentDescription = null,
