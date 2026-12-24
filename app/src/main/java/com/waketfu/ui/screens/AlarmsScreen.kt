@@ -146,69 +146,45 @@ fun AlarmsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column {
-                            Text(
-                                text = "Current time",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
-                            )
-                            val (curTime, curPeriod) = formatClock(now.hour, now.minute, use24HourFormat)
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                Text(
-                                    text = curTime,
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
-                                )
-                                if (curPeriod.isNotEmpty()) {
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = curPeriod,
-                                        fontSize = 15.sp,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                                        modifier = Modifier.padding(bottom = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Icon(
-                            painter = painterResource(R.drawable.ic_alarm_emblem),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-
                     if (nextEntry != null) {
                         val (nextAlarm, nextDate) = nextEntry
                         val rel = AlarmScheduleCalculator.formatRelativeDate(nextDate, now)
                         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = "Next alarm · $rel",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                                    modifier = Modifier.alignByBaseline()
-                                )
-                                if (rel == "Today" || rel == "Tomorrow") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
                                     Text(
-                                        text = AlarmScheduleCalculator.formatShortDate(nextDate),
-                                        fontSize = 12.sp,
-                                        lineHeight = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
+                                        text = "Next alarm · $rel",
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.alignByBaseline()
                                     )
+                                    if (rel == "Today" || rel == "Tomorrow") {
+                                        Text(
+                                            text = AlarmScheduleCalculator.formatShortDate(nextDate),
+                                            fontSize = 13.sp,
+                                            lineHeight = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.alignByBaseline()
+                                        )
+                                    }
                                 }
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_alarm_emblem),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(48.dp)
+                                )
                             }
                             val (t, p) = formatClock(nextAlarm.hour, nextAlarm.minute, use24HourFormat)
                             Row(verticalAlignment = Alignment.Bottom) {
@@ -242,11 +218,26 @@ fun AlarmsScreen(
                             )
                         }
                     } else {
-                        Text(
-                            text = "No active alarms",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "No active alarms",
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                painter = painterResource(R.drawable.ic_alarm_emblem),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                                modifier = Modifier.size(48.dp)
+                            )
+                        }
                         Text(
                             text = "Create an alarm paired with a QR code to wake up.",
                             style = MaterialTheme.typography.bodyLarge,

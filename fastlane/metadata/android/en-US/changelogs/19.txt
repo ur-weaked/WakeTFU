@@ -1,0 +1,3 @@
+- Compacted the Next alarm card by removing Current time and moving Next alarm beside the emblem
+- Updated the Save changes popup with a top-right X button so Discard and Save stay on one line
+- Aligned the clock widget bell icon flush with the text height and pulled the second line closer beneath the clock

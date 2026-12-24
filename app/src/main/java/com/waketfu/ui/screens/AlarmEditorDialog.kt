@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -631,7 +632,25 @@ fun AlarmEditorDialog(
     if (showDiscardDialog) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
-            title = { Text("Save changes?") },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Save changes?")
+                    IconButton(
+                        onClick = { showDiscardDialog = false },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Keep editing",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            },
             text = { Text("You have unsaved changes to this alarm.") },
             confirmButton = {
                 Button(
@@ -643,15 +662,12 @@ fun AlarmEditorDialog(
                 ) { Text("Save") }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { showDiscardDialog = false }) { Text("Keep editing") }
-                    TextButton(
-                        onClick = {
-                            showDiscardDialog = false
-                            onDismiss()
-                        }
-                    ) { Text("Discard") }
-                }
+                TextButton(
+                    onClick = {
+                        showDiscardDialog = false
+                        onDismiss()
+                    }
+                ) { Text("Discard") }
             }
         )
     }
