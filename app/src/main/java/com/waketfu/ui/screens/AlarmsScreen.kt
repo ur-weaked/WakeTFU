@@ -33,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -120,7 +119,7 @@ fun AlarmsScreen(
     }
 
     fun codeLabel(id: Long?): String =
-        if (id == null) "Any QR code" else qrCodes.find { it.id == id }?.name ?: "Any QR code"
+        if (id == null) "Any" else qrCodes.find { it.id == id }?.name ?: "Any"
 
     fun runGuarded(alarm: AlarmEntity, actionLabel: String, execute: () -> Unit) {
         if (AlarmScheduleCalculator.isWithinLockWindow(alarm, now, 60L)) {
@@ -155,14 +154,14 @@ fun AlarmsScreen(
                         Column {
                             Text(
                                 text = "Current time",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
                             )
                             val (curTime, curPeriod) = formatClock(now.hour, now.minute, use24HourFormat)
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = curTime,
-                                    fontSize = 24.sp,
+                                    fontSize = 26.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum")
                                 )
@@ -170,7 +169,7 @@ fun AlarmsScreen(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = curPeriod,
-                                        fontSize = 14.sp,
+                                        fontSize = 15.sp,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                                         modifier = Modifier.padding(bottom = 2.dp)
                                     )
@@ -188,14 +187,14 @@ fun AlarmsScreen(
                     if (nextEntry != null) {
                         val (nextAlarm, nextDate) = nextEntry
                         val rel = AlarmScheduleCalculator.formatRelativeDate(nextDate, now)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
                                     text = "Next alarm · $rel",
-                                    fontSize = 14.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                                     modifier = Modifier.alignByBaseline()
@@ -203,8 +202,8 @@ fun AlarmsScreen(
                                 if (rel == "Today" || rel == "Tomorrow") {
                                     Text(
                                         text = AlarmScheduleCalculator.formatShortDate(nextDate),
-                                        fontSize = 10.sp,
-                                        lineHeight = 10.sp,
+                                        fontSize = 12.sp,
+                                        lineHeight = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.65f),
                                         modifier = Modifier.alignByBaseline()
@@ -215,8 +214,8 @@ fun AlarmsScreen(
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = t,
-                                    fontSize = 52.sp,
-                                    lineHeight = 52.sp,
+                                    fontSize = 56.sp,
+                                    lineHeight = 56.sp,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum")
                                 )
@@ -224,7 +223,7 @@ fun AlarmsScreen(
                                     Spacer(Modifier.width(8.dp))
                                     Text(
                                         text = p,
-                                        fontSize = 22.sp,
+                                        fontSize = 24.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
                                         modifier = Modifier.padding(bottom = 6.dp)
@@ -232,38 +231,28 @@ fun AlarmsScreen(
                                 }
                             }
                             Text(
-                                text = "${nextAlarm.label.ifBlank { "Untitled alarm" }} · in ${AlarmScheduleCalculator.formatCountdown(nextDate, now)}",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = "${nextAlarm.label.ifBlank { "Alarm" }} · in ${AlarmScheduleCalculator.formatCountdown(nextDate, now)}",
+                                style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${AlarmScheduleCalculator.formatScheduleSummary(nextAlarm)} · QR: ${codeLabel(nextAlarm.assignedCodeId)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                text = "${AlarmScheduleCalculator.formatScheduleSummary(nextAlarm)} · QR Code: ${codeLabel(nextAlarm.assignedCodeId)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                             )
                         }
                     } else {
                         Text(
                             text = "No active alarms",
-                            style = MaterialTheme.typography.headlineSmall,
+                            style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Create an alarm paired with a QR code to wake up.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f)
                         )
                     }
-
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.15f)
-                    )
-
-                    Text(
-                        text = "${alarms.count { it.enabled }} active · ${alarms.count { it.repeatModeEnum() == RepeatMode.INTERVAL }} interval · ${qrCodes.size} saved QR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                    )
 
                     Button(
                         onClick = onNewAlarm,

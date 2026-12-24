@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.waketfu.widget.ClockWidgetProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.io.File
@@ -69,6 +70,7 @@ class SettingsStore(context: Context) {
     suspend fun setUse24HourFormat(enabled: Boolean) {
         cacheUse24HourFormat(appContext, enabled)
         dataStore.edit { it[Keys.USE_24_HOUR] = enabled }
+        ClockWidgetProvider.refresh(appContext)
     }
 
     suspend fun setFocusLockEnabled(enabled: Boolean) {

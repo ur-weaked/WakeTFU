@@ -1,0 +1,5 @@
+- Added a flush-left home-screen clock widget with date, next alarm (showing WakeTFU! labels or Set alarm), and tap shortcuts for Clock, Calendar, and WakeTFU!.
+- Delayed the notification prompt until after the welcome screen.
+- Enlarged the status bar icon (+15%) and added cobalt blue notification accent tinting.
+- Refreshed the Next alarm card, dark-mode title, and side menu icon colors.
+- Added a Preferences header, moved DND override under Focus lock, and removed Display over other apps.

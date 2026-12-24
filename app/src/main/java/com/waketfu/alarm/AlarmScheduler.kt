@@ -9,6 +9,7 @@ import com.waketfu.MainActivity
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.SettingsStore
 import com.waketfu.domain.AlarmScheduleCalculator
+import com.waketfu.widget.ClockWidgetProvider
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -75,6 +76,7 @@ object AlarmScheduler {
             context,
             "Scheduled #${alarm.id} for $whenText (${if (exactUsed) "alarmClock-fgs" else "fallback-fgs"}, $osSummary)"
         )
+        ClockWidgetProvider.refresh(context)
         return triggerMillis
     }
 
@@ -110,6 +112,7 @@ object AlarmScheduler {
         )
         val timeText = AlarmNotifications.formatClockTime(context, triggerMillis)
         AlarmEventLog.record(context, "Snoozed #$alarmId until $timeText (${safeMinutes}m)")
+        ClockWidgetProvider.refresh(context)
     }
 
     fun cancelSnooze(context: Context, alarmId: Long) {
@@ -126,6 +129,7 @@ object AlarmScheduler {
         cancelPending(context, manager, alarmId, isSnooze = true)
         cancelUpcomingReminder(context, alarmId)
         AlarmNotifications.cancelAllForAlarm(context, alarmId)
+        ClockWidgetProvider.refresh(context)
     }
 
     private fun syncUpcomingReminder(

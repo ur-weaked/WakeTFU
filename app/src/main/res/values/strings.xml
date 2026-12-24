@@ -2,4 +2,6 @@
     <string name="app_name">WakeTFU!</string>
     <string name="alarm_channel_name">Ringing alarms</string>
     <string name="alarm_channel_description">High-priority full-screen max-volume alarm notifications</string>
+    <string name="clock_widget_name">Clock &amp; Next Alarm</string>
+    <string name="clock_widget_description">Clean clock with date and next alarm. Tap the clock, date, or alarm to jump right in.</string>
 </resources>

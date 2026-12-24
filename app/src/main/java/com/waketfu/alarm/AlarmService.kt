@@ -435,6 +435,7 @@ class AlarmService : Service() {
             )
             val notification = NotificationCompat.Builder(this, MISSED_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setColor(AlarmNotifications.NOTIFICATION_ACCENT_COLOR)
                 .setContentTitle("Missed alarm · $label")
                 .setContentText("Your phone delayed this alarm past its window.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -471,6 +472,7 @@ class AlarmService : Service() {
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_alarm_notif)
+            .setColor(AlarmNotifications.NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(if (isTest) "Test · $label" else label)
             .setContentText(AlarmNotifications.formatRingingBannerText(snoozeEnabled))
             .setCategory(NotificationCompat.CATEGORY_ALARM)

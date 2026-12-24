@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DoNotDisturbOff
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
@@ -99,7 +98,6 @@ private data class PermissionEntry(
     val subtitle: String,
     val icon: ImageVector,
     val granted: Boolean?,
-    val optional: Boolean = false,
     val onClick: () -> Unit
 )
 
@@ -182,9 +180,6 @@ fun SettingsScreen(
     val dndGranted = remember(context, refreshTick) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.isNotificationPolicyAccessGranted
-    }
-    val overlayGranted = remember(context, refreshTick) {
-        Settings.canDrawOverlays(context)
     }
     val nextSystemAlarm = remember(context, refreshTick, alarms) {
         AlarmScheduler.getNextSystemAlarmInfo(context)
@@ -398,46 +393,6 @@ fun SettingsScreen(
         )
         add(
             PermissionEntry(
-                title = "DND volume override",
-                subtitle = if (dndGranted) {
-                    "On — full volume even in Do Not Disturb."
-                } else {
-                    "Optional — keeps full volume in Do Not Disturb."
-                },
-                icon = Icons.Default.DoNotDisturbOff,
-                granted = dndGranted,
-                optional = true,
-                onClick = {
-                    runCatching {
-                        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-                    }.onFailure { openAppDetails() }
-                }
-            )
-        )
-        add(
-            PermissionEntry(
-                title = "Display over other apps",
-                subtitle = if (overlayGranted) {
-                    "On — optional backup for popping over other apps."
-                } else {
-                    "Optional — extra backup for popping over other apps."
-                },
-                icon = Icons.Default.Layers,
-                granted = overlayGranted,
-                optional = true,
-                onClick = {
-                    runCatching {
-                        context.startActivity(
-                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
-                                data = Uri.fromParts("package", context.packageName, null)
-                            }
-                        )
-                    }.onFailure { openAppDetails() }
-                }
-            )
-        )
-        add(
-            PermissionEntry(
                 title = "Auto start",
                 subtitle = "Allow WakeTFU! to wake up after long idle periods.",
                 icon = Icons.Default.RocketLaunch,
@@ -446,7 +401,7 @@ fun SettingsScreen(
             )
         )
     }
-    val detectablePermissions = permissions.filter { it.granted != null && !it.optional }
+    val detectablePermissions = permissions.filter { it.granted != null }
     val grantedCount = detectablePermissions.count { it.granted == true }
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
@@ -469,116 +424,179 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Group 1: Preferences (segmented M3 Expressive cobalt cards)
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Surface(
-                shape = groupedItemShape(0, 3),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+        val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Preferences",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Surface(
+                    shape = groupedItemShape(0, 4),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LeadingCircleBadge(
+                                icon = Icons.Default.Palette,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = "Theme",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        SlidingSegmentedControl(
+                            items = ThemeMode.entries,
+                            selectedItem = settings.themeMode,
+                            label = { it.label },
+                            onSelect = onThemeModeChange
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = groupedItemShape(1, 4),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    onClick = { onUse24HourChange(!settings.use24HourFormat) },
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LeadingCircleBadge(
+                                icon = Icons.Default.Schedule,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Column {
+                                Text("24-hour clock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    if (settings.use24HourFormat) "18:30 format" else "6:30 PM format",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        ExpressiveSwitch(
+                            checked = settings.use24HourFormat,
+                            onCheckedChange = onUse24HourChange
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = groupedItemShape(2, 4),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    onClick = { onFocusLockChange(!settings.focusLockEnabled) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            LeadingCircleBadge(
+                                icon = Icons.Default.Lock,
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Column {
+                                Text("Focus lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "Brings the alarm screen back if you try to switch apps.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        ExpressiveSwitch(
+                            checked = settings.focusLockEnabled,
+                            onCheckedChange = onFocusLockChange
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = groupedItemShape(3, 4),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                        }.onFailure { openAppDetails() }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         LeadingCircleBadge(
-                            icon = Icons.Default.Palette,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            icon = Icons.Default.DoNotDisturbOff,
+                            containerColor = when {
+                                dndGranted -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
+                                else -> MaterialTheme.colorScheme.secondaryContainer
+                            },
+                            contentColor = when {
+                                dndGranted -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+                                else -> MaterialTheme.colorScheme.onSecondaryContainer
+                            }
                         )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "DND volume override",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (dndGranted) {
+                                    "Full volume even in Do Not Disturb."
+                                } else {
+                                    "Keeps full volume in Do Not Disturb."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            text = "Theme",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
+                            text = if (dndGranted) "On" else "Allow",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    SlidingSegmentedControl(
-                        items = ThemeMode.entries,
-                        selectedItem = settings.themeMode,
-                        label = { it.label },
-                        onSelect = onThemeModeChange
-                    )
-                }
-            }
-
-            Surface(
-                shape = groupedItemShape(1, 3),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                onClick = { onUse24HourChange(!settings.use24HourFormat) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        LeadingCircleBadge(
-                            icon = Icons.Default.Schedule,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Column {
-                            Text("24-hour clock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                if (settings.use24HourFormat) "18:30 format" else "6:30 PM format",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    ExpressiveSwitch(
-                        checked = settings.use24HourFormat,
-                        onCheckedChange = onUse24HourChange
-                    )
-                }
-            }
-
-            Surface(
-                shape = groupedItemShape(2, 3),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                onClick = { onFocusLockChange(!settings.focusLockEnabled) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f).padding(end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        LeadingCircleBadge(
-                            icon = Icons.Default.Lock,
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Column {
-                            Text("Focus lock", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Brings the alarm screen back if you try to switch apps.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    ExpressiveSwitch(
-                        checked = settings.focusLockEnabled,
-                        onCheckedChange = onFocusLockChange
-                    )
                 }
             }
         }
@@ -618,17 +636,16 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
                             LeadingCircleBadge(
                                 icon = entry.icon,
                                 containerColor = when {
                                     entry.granted == true -> if (isDark) Color(0xFF1A4D33) else Color(0xFFDCFCE7)
-                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.tertiaryContainer
+                                    entry.granted == false -> MaterialTheme.colorScheme.tertiaryContainer
                                     else -> MaterialTheme.colorScheme.secondaryContainer
                                 },
                                 contentColor = when {
                                     entry.granted == true -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
-                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    entry.granted == false -> MaterialTheme.colorScheme.onTertiaryContainer
                                     else -> MaterialTheme.colorScheme.onSecondaryContainer
                                 }
                             )
@@ -645,17 +662,17 @@ fun SettingsScreen(
                                 )
                             }
                             Text(
-                                text = when {
-                                    entry.granted == true -> "On"
-                                    entry.granted == false && entry.optional -> "Optional"
-                                    entry.granted == false -> "Allow"
-                                    else -> "Open"
+                                text = when (entry.granted) {
+                                    true -> "On"
+                                    false -> "Allow"
+                                    null -> "Open"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = when {
-                                    entry.granted == false && !entry.optional -> MaterialTheme.colorScheme.tertiary
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                color = if (entry.granted == false) {
+                                    MaterialTheme.colorScheme.tertiary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
                         }
@@ -700,11 +717,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (testTarget != null) {
-                                    "Rings now using \"${testTarget.label.ifBlank { "Untitled alarm" }}\"."
-                                } else {
-                                    "Create an alarm first to run a test ring."
-                                },
+                                text = if (testTarget != null) "Test next alarm" else "Create an alarm first.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -737,7 +750,7 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = nextAlarmLabel,
+                                text = "View recent alarm activity & device status",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

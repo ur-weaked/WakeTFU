@@ -1,6 +1,7 @@
 package com.waketfu
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
@@ -92,17 +93,17 @@ import com.waketfu.ui.theme.WakeTFUTheme
 class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* reflected automatically on resume in Settings */ }
+    ) { }
+
+    private var openNewAlarmRequest by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_NEW_ALARM, false) == true) {
+            openNewAlarmRequest = true
+            intent.removeExtra(EXTRA_OPEN_NEW_ALARM)
         }
 
         setContent {
@@ -125,15 +126,49 @@ class MainActivity : ComponentActivity() {
             }
 
             WakeTFUTheme(darkTheme = darkTheme) {
-                WakeTFURoot(vm = vm, darkTheme = darkTheme)
+                WakeTFURoot(
+                    vm = vm,
+                    darkTheme = darkTheme,
+                    openNewAlarmRequest = openNewAlarmRequest,
+                    onConsumeNewAlarmRequest = { openNewAlarmRequest = false },
+                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_NEW_ALARM, false)) {
+            openNewAlarmRequest = true
+            intent.removeExtra(EXTRA_OPEN_NEW_ALARM)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_NEW_ALARM = "extra_open_new_alarm"
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
+private fun WakeTFURoot(
+    vm: MainViewModel,
+    darkTheme: Boolean,
+    openNewAlarmRequest: Boolean,
+    onConsumeNewAlarmRequest: () -> Unit,
+    onRequestNotificationPermission: () -> Unit
+) {
     val alarms by vm.alarms.collectAsStateWithLifecycle()
     val qrCodes by vm.qrCodes.collectAsStateWithLifecycle()
     val loadedSettings by vm.loadedSettings.collectAsStateWithLifecycle()
@@ -144,6 +179,15 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
     var showAddQrDialog by remember { mutableStateOf(false) }
     var showEasterEgg by remember { mutableStateOf(false) }
+
+    LaunchedEffect(openNewAlarmRequest) {
+        if (openNewAlarmRequest) {
+            currentScreen = AppScreen.ALARMS
+            menuOpen = false
+            editingAlarm = vm.newAlarmTemplate() to true
+            onConsumeNewAlarmRequest()
+        }
+    }
 
     fun handleBackOrClose() {
         when {
@@ -176,7 +220,7 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                             Text(
                                 text = "WakeTFU!",
                                 fontWeight = FontWeight.ExtraBold,
-                                color = if (darkTheme) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.clickable { menuOpen = false }
                             )
                         }
@@ -331,15 +375,22 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
                         Triple(AppScreen.QR_CODES, "QR Codes", Icons.Default.QrCode2),
                         Triple(AppScreen.SETTINGS, "Settings", Icons.Default.Settings)
                     )
+                    val iconTint = MaterialTheme.colorScheme.onSecondaryContainer
                     val lightPrimary = MaterialTheme.colorScheme.primary
                     val drawerColors = if (darkTheme) {
-                        NavigationDrawerItemDefaults.colors()
+                        NavigationDrawerItemDefaults.colors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedIconColor = iconTint,
+                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            unselectedIconColor = iconTint,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurface
+                        )
                     } else {
                         NavigationDrawerItemDefaults.colors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = lightPrimary,
+                            selectedIconColor = iconTint,
                             selectedTextColor = lightPrimary,
-                            unselectedIconColor = lightPrimary,
+                            unselectedIconColor = iconTint,
                             unselectedTextColor = lightPrimary
                         )
                     }
@@ -408,7 +459,12 @@ private fun WakeTFURoot(vm: MainViewModel, darkTheme: Boolean) {
             enter = fadeIn(tween(120)),
             exit = fadeOut(tween(240))
         ) {
-            GreetingOverlay(onGetStarted = vm::markGreetingSeen)
+            GreetingOverlay(
+                onGetStarted = {
+                    vm.markGreetingSeen()
+                    onRequestNotificationPermission()
+                }
+            )
         }
     }
 }

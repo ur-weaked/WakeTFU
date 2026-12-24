@@ -40,8 +40,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 | Full-screen alarms *(Android 14+)* | Allows the ringing screen to launch automatically when the alarm fires. |
 | Battery & background | Prevents the system from putting WakeTFU! to sleep before your alarm rings. |
 | Auto start | Shortcut to your phone's background start setting so alarms can wake after long idle periods. |
-| Display over other apps *(optional)* | Lets the ringing screen pop up over other apps and the lock screen. |
-| Do Not Disturb access *(optional)* | Keeps alarms at full volume even in strict *Total Silence* mode. |
+| Do Not Disturb access | Keeps alarms at full volume even in strict *Total Silence* mode. |
 | Vibrate & wake lock | Keeps the phone awake and vibrating while an alarm is ringing. |
 | Run after restart | Automatically restores your scheduled alarms after a reboot or time change. |
 
@@ -49,7 +48,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 
 ## Compatibility & License
 
-- **Current version:** `0.4.2-beta` (beta)
+- **Current version:** `0.5.1-beta` (beta)
 - **Requires:** Android 8.0 or newer
 - **Package ID:** `wake.tfu.alarm`
 - **License:** [MIT](LICENSE)

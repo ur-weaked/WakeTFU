@@ -22,6 +22,7 @@ import java.util.Locale
 object AlarmNotifications {
     const val UPCOMING_CHANNEL_ID = "waketfu_upcoming_channel"
     const val SNOOZE_CHANNEL_ID = "waketfu_snooze_channel"
+    const val NOTIFICATION_ACCENT_COLOR = 0xFF2452B3.toInt()
 
     private const val UPCOMING_OFFSET = 8000
     private const val SNOOZE_OFFSET = 9000
@@ -80,6 +81,7 @@ object AlarmNotifications {
             // Informational only — no Skip/Dismiss action so the 1-hour QR/math lock stays enforced.
             val notification = NotificationCompat.Builder(context, UPCOMING_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setColor(NOTIFICATION_ACCENT_COLOR)
                 .setContentTitle("Upcoming Alarm")
                 .setContentText(subtext)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -131,6 +133,7 @@ object AlarmNotifications {
             )
             val notification = NotificationCompat.Builder(context, SNOOZE_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_alarm_notif)
+                .setColor(NOTIFICATION_ACCENT_COLOR)
                 .setContentTitle("Snoozed until $timeText")
                 .setContentText(displayLabel)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)

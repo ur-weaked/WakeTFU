@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1-beta (versionCode 17)
+
+### Added
+- **Home-screen clock widget:** Flush-left clock with the date, a monochrome WakeTFU! bell icon, and your next alarm (showing your WakeTFU! alarm label when set, or **Set alarm** when none is active). Tap the clock for your stock clock app, the date for your calendar, or the alarm to open WakeTFU!.
+
+### Changed
+- **First-run welcome flow:** Notification permission now waits until after tapping **Get started** so it never covers the welcome screen.
+- **Clearer status bar & notification icons:** Scaled up the monochrome notification icon by 15% and applied the cobalt blue accent color across ringing, upcoming, snoozed, and missed notifications.
+- **Refreshed Next alarm card:** Slightly larger text, cleaner `Alarm · in ...` and `QR Code: Any` copy, and removed the redundant counter line and divider.
+- **Unified cobalt branding:** Updated the dark-mode app title to cobalt blue and matched side menu icon colors to Settings.
+- **Cleaner Settings layout:** Added a **Preferences** header, moved **DND volume override** under **Focus lock**, dropped **Display over other apps**, and simplified **Test alarm** and **Alarms Events** descriptions.
+
 ## 0.4.2-beta (versionCode 16)
 
 ### Changed
