@@ -63,6 +63,7 @@ class AlarmService : Service() {
     private var isPaused: Boolean = false
     private var pauseEndsAtElapsedMillis: Long = 0L
     private var lastPhaseHint: String = PHASE_RINGING
+    private var activeIsSnooze: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -145,7 +146,8 @@ class AlarmService : Service() {
                 alarmId = alarmId,
                 label = bundledLabel,
                 isTest = isTest,
-                snoozeEnabled = bundledSnoozeEnabled
+                snoozeEnabled = bundledSnoozeEnabled && !isSnooze,
+                isSnooze = isSnooze
             )
         )
 
@@ -217,6 +219,7 @@ class AlarmService : Service() {
         isSessionActive = true
         activeAlarmId = alarmId
         shouldVibrate = bundledVibrate
+        activeIsSnooze = isSnooze
         cancelPauseTimer()
         isPaused = false
         pauseEndsAtElapsedMillis = 0L
@@ -239,7 +242,7 @@ class AlarmService : Service() {
 
         if (launchFullScreen) {
             AlarmWakeLock.acquireScreenWake(this)
-            launchAlarmActivity(alarmId, isTest)
+            launchAlarmActivity(alarmId, isTest, isSnooze)
         }
 
         // Background sanity check against device-protected Room DB (no blocking wait before ringing).
@@ -256,7 +259,9 @@ class AlarmService : Service() {
                 }
                 shouldVibrate = alarm.vibrate
                 val title = alarm.label.ifBlank { "WakeTFU!" }
-                if (title != bundledLabel || alarm.snoozeEnabled != bundledSnoozeEnabled) {
+                val effectiveSnooze = alarm.snoozeEnabled && !isSnooze
+                val bundledEffectiveSnooze = bundledSnoozeEnabled && !isSnooze
+                if (title != bundledLabel || effectiveSnooze != bundledEffectiveSnooze) {
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     manager.notify(
                         notificationId,
@@ -264,7 +269,8 @@ class AlarmService : Service() {
                             alarmId = alarmId,
                             label = title,
                             isTest = false,
-                            snoozeEnabled = alarm.snoozeEnabled
+                            snoozeEnabled = effectiveSnooze,
+                            isSnooze = isSnooze
                         )
                     )
                 }
@@ -281,7 +287,7 @@ class AlarmService : Service() {
         super.onDestroy()
     }
 
-    private fun launchAlarmActivity(alarmId: Long, isTest: Boolean) {
+    private fun launchAlarmActivity(alarmId: Long, isTest: Boolean, isSnooze: Boolean) {
         val activityIntent = Intent(this, AlarmActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -291,6 +297,7 @@ class AlarmService : Service() {
             )
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, isTest)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, isSnooze)
         }
         runCatching { startActivity(activityIntent) }
             .onFailure { err ->
@@ -438,7 +445,8 @@ class AlarmService : Service() {
             isPaused = isPaused,
             pauseEndsAtElapsedMillis = pauseEndsAtElapsedMillis,
             hasActiveSession = isSessionActive,
-            phaseHint = lastPhaseHint
+            phaseHint = lastPhaseHint,
+            isSnooze = activeIsSnooze
         )
     }
 
@@ -469,6 +477,7 @@ class AlarmService : Service() {
         isPaused = false
         pauseEndsAtElapsedMillis = 0L
         lastPhaseHint = PHASE_RINGING
+        activeIsSnooze = false
         isSessionActive = false
         activeAlarmId = -1L
         publishPauseState()
@@ -530,7 +539,8 @@ class AlarmService : Service() {
         alarmId: Long,
         label: String,
         isTest: Boolean,
-        snoozeEnabled: Boolean
+        snoozeEnabled: Boolean,
+        isSnooze: Boolean
     ): Notification {
         val fullScreenIntent = Intent(this, AlarmActivity::class.java).apply {
             addFlags(
@@ -541,6 +551,7 @@ class AlarmService : Service() {
             )
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, isTest)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, isSnooze)
         }
         val fullScreenPendingIntent = PendingIntent.getActivity(
             this,
@@ -583,7 +594,8 @@ class AlarmService : Service() {
         val isPaused: Boolean = false,
         val pauseEndsAtElapsedMillis: Long = 0L,
         val hasActiveSession: Boolean = false,
-        val phaseHint: String = PHASE_RINGING
+        val phaseHint: String = PHASE_RINGING,
+        val isSnooze: Boolean = false
     )
 
     companion object {

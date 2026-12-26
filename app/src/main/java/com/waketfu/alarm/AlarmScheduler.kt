@@ -103,7 +103,7 @@ object AlarmScheduler {
             hour = target.hour,
             minute = target.minute,
             vibrate = vibrate,
-            snoozeEnabled = true
+            snoozeEnabled = false
         )
         AlarmNotifications.showSnoozeNotification(
             context = context,

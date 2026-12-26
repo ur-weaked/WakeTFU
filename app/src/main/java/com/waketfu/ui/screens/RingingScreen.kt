@@ -108,6 +108,7 @@ fun RingingScreen(
     assignedCode: QrCodeEntity?,
     mathSettings: GlobalMathSettings,
     use24HourFormat: Boolean,
+    isSnooze: Boolean = false,
     initialPhaseHint: String = AlarmService.PHASE_RINGING,
     servicePauseState: AlarmService.PauseSnapshot = AlarmService.PauseSnapshot(),
     onPauseRinging: (phaseHint: String) -> Unit,
@@ -294,7 +295,7 @@ fun RingingScreen(
                     ) {
                         val iconSize = 60.dp
                         val exclusionMargin = 12.dp
-                        val fallbackCenterHeight = if (alarm?.snoozeEnabled == true) 300.dp else 250.dp
+                        val fallbackCenterHeight = if (alarm?.snoozeEnabled == true && !isSnooze) 300.dp else 250.dp
                         val measuredCenterHeight = if (centerBlockHeightPx > 0) {
                             with(density) { centerBlockHeightPx.toDp() }
                         } else {
@@ -406,7 +407,7 @@ fun RingingScreen(
                                     Text("Stop", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                                 }
 
-                                if (alarm?.snoozeEnabled == true) {
+                                if (alarm?.snoozeEnabled == true && !isSnooze) {
                                     TextButton(onClick = onSnooze) {
                                         Text(
                                             text = "Snooze (${alarm.snoozeMinutes} min)",

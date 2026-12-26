@@ -43,6 +43,7 @@ class AlarmActivity : ComponentActivity() {
     private var lastRelaunchAttemptElapsed = 0L
     private var currentAlarmId by mutableLongStateOf(-1L)
     private var currentIsTest by mutableStateOf(false)
+    private var currentIsSnooze by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -52,13 +53,14 @@ class AlarmActivity : ComponentActivity() {
         val app = application as WakeTFUApp
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        currentIsSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         handleCancelSnoozeIfRequested(intent)
 
         lifecycleScope.launch {
             AlarmService.stopEvents.collect { stoppedId ->
                 if (stoppedId <= 0L || stoppedId == currentAlarmId) {
                     isRinging = false
-                    finish()
+                    finishAndRemoveTask()
                 }
             }
         }
@@ -108,12 +110,17 @@ class AlarmActivity : ComponentActivity() {
                             AlarmService.PHASE_RINGING
                         }
                     }
+                    val effectiveIsSnooze = currentIsSnooze ||
+                        (servicePauseState.hasActiveSession &&
+                            servicePauseState.alarmId == currentAlarmId &&
+                            servicePauseState.isSnooze)
                     RingingScreen(
                         alarm = alarm,
                         activeAlarmId = currentAlarmId,
                         assignedCode = assignedCode,
                         mathSettings = settings.mathSettings,
                         use24HourFormat = settings.use24HourFormat,
+                        isSnooze = effectiveIsSnooze,
                         initialPhaseHint = initialPhaseHint,
                         servicePauseState = servicePauseState,
                         onPauseRinging = { phaseHint ->
@@ -133,7 +140,7 @@ class AlarmActivity : ComponentActivity() {
                         },
                         onSnooze = {
                             val loaded = alarm
-                            if (loaded != null && loaded.snoozeEnabled) {
+                            if (!effectiveIsSnooze && loaded != null && loaded.snoozeEnabled) {
                                 AlarmScheduler.scheduleSnooze(
                                     context = this,
                                     alarmId = loaded.id,
@@ -170,6 +177,7 @@ class AlarmActivity : ComponentActivity() {
         setIntent(intent)
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
+        currentIsSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, currentIsSnooze)
         isRinging = true
         handleCancelSnoozeIfRequested(intent)
     }
@@ -177,6 +185,7 @@ class AlarmActivity : ComponentActivity() {
     private fun handleCancelSnoozeIfRequested(incoming: Intent?) {
         if (incoming == null || !incoming.getBooleanExtra(EXTRA_CANCEL_SNOOZE, false)) return
         incoming.removeExtra(EXTRA_CANCEL_SNOOZE)
+        currentIsSnooze = true
         val alarmId = currentAlarmId
         if (alarmId <= 0L) return
 
@@ -186,7 +195,6 @@ class AlarmActivity : ComponentActivity() {
 
         val label = incoming.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "Alarm" } ?: "Alarm"
         val vibrate = incoming.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
-        val snoozeEnabled = incoming.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
         val ringIntent = Intent(app, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
@@ -195,7 +203,7 @@ class AlarmActivity : ComponentActivity() {
             putExtra(AlarmScheduler.EXTRA_OPEN_IMMEDIATELY, false)
             putExtra(AlarmScheduler.EXTRA_LABEL, label)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
-            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, snoozeEnabled)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
             putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, System.currentTimeMillis())
         }
         runCatching { ContextCompat.startForegroundService(app, ringIntent) }
@@ -242,6 +250,7 @@ class AlarmActivity : ComponentActivity() {
             )
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
             putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, currentIsSnooze)
         }
         runCatching { startActivity(relaunch) }
     }
@@ -301,7 +310,7 @@ class AlarmActivity : ComponentActivity() {
         sendServiceAction(AlarmService.ACTION_STOP_RINGING)
 
         if (isTest || alarm == null) {
-            finish()
+            finishAndRemoveTask()
             return
         }
 
@@ -320,7 +329,7 @@ class AlarmActivity : ComponentActivity() {
                     AlarmScheduler.scheduleAlarm(this@AlarmActivity, alarm.copy(skipEpochDay = null))
                 }
             } finally {
-                finish()
+                finishAndRemoveTask()
             }
         }
     }
@@ -328,7 +337,7 @@ class AlarmActivity : ComponentActivity() {
     private fun stopServiceAndFinish() {
         isRinging = false
         sendServiceAction(AlarmService.ACTION_STOP_RINGING)
-        finish()
+        finishAndRemoveTask()
     }
 
     private fun enableLockScreenFlags() {

@@ -135,7 +135,7 @@ object AlarmNotifications {
                 putExtra(AlarmScheduler.EXTRA_IS_TEST, false)
                 putExtra(AlarmScheduler.EXTRA_LABEL, displayLabel)
                 putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
-                putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
+                putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
             }
             val cancelPending = PendingIntent.getActivity(
                 context,

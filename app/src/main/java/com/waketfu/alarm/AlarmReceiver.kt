@@ -55,7 +55,6 @@ class AlarmReceiver : BroadcastReceiver() {
         // Re-open the ringing screen immediately so QR/math dismissal cannot be bypassed via the notification.
         val label = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "Alarm" } ?: "Alarm"
         val vibrate = intent.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
-        val snoozeEnabled = intent.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
         val ringIntent = Intent(app, AlarmService::class.java).apply {
             action = AlarmService.ACTION_START_RINGING
             putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
@@ -64,7 +63,7 @@ class AlarmReceiver : BroadcastReceiver() {
             putExtra(AlarmScheduler.EXTRA_OPEN_IMMEDIATELY, true)
             putExtra(AlarmScheduler.EXTRA_LABEL, label)
             putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
-            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, snoozeEnabled)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
             putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, System.currentTimeMillis())
         }
         runCatching { ContextCompat.startForegroundService(app, ringIntent) }
