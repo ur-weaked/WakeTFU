@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.waketfu.WakeTFUApp
@@ -51,6 +52,7 @@ class AlarmActivity : ComponentActivity() {
         val app = application as WakeTFUApp
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, -1L)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        handleCancelSnoozeIfRequested(intent)
 
         lifecycleScope.launch {
             AlarmService.stopEvents.collect { stoppedId ->
@@ -169,6 +171,34 @@ class AlarmActivity : ComponentActivity() {
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
         isRinging = true
+        handleCancelSnoozeIfRequested(intent)
+    }
+
+    private fun handleCancelSnoozeIfRequested(incoming: Intent?) {
+        if (incoming == null || !incoming.getBooleanExtra(EXTRA_CANCEL_SNOOZE, false)) return
+        incoming.removeExtra(EXTRA_CANCEL_SNOOZE)
+        val alarmId = currentAlarmId
+        if (alarmId <= 0L) return
+
+        val app = applicationContext
+        AlarmScheduler.cancelSnooze(app, alarmId)
+        AlarmEventLog.record(app, "Snooze ended #$alarmId (re-ringing)")
+
+        val label = incoming.getStringExtra(AlarmScheduler.EXTRA_LABEL)?.ifBlank { "Alarm" } ?: "Alarm"
+        val vibrate = incoming.getBooleanExtra(AlarmScheduler.EXTRA_VIBRATE, true)
+        val snoozeEnabled = incoming.getBooleanExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, true)
+        val ringIntent = Intent(app, AlarmService::class.java).apply {
+            action = AlarmService.ACTION_START_RINGING
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, true)
+            putExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+            putExtra(AlarmScheduler.EXTRA_OPEN_IMMEDIATELY, false)
+            putExtra(AlarmScheduler.EXTRA_LABEL, label)
+            putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+            putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, snoozeEnabled)
+            putExtra(AlarmScheduler.EXTRA_SCHEDULED_AT_MILLIS, System.currentTimeMillis())
+        }
+        runCatching { ContextCompat.startForegroundService(app, ringIntent) }
     }
 
     override fun onResume() {
@@ -312,5 +342,9 @@ class AlarmActivity : ComponentActivity() {
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
+    }
+
+    companion object {
+        const val EXTRA_CANCEL_SNOOZE = "extra_cancel_snooze"
     }
 }
