@@ -35,7 +35,7 @@ jobs:
         id: version
         run: |
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
-          echo "name=${VERSION:-0.5.4-beta}" >> "$GITHUB_OUTPUT"
+          echo "name=${VERSION:-0.5.8-beta}" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
         run: gradle testDebugUnitTest --stacktrace

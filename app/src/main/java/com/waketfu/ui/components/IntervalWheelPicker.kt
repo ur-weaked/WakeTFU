@@ -35,16 +35,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
-private val IntervalItemHeight = 34.dp
-private val IntervalPickerHeight = 102.dp
+private val IntervalItemHeight = 36.dp
+private val IntervalPickerHeight = 84.dp
 private const val WHEEL_MIN = 2
 private const val WHEEL_MAX = 99
 private const val ABS_MAX = 365
 
 /**
- * Compact 3-row fading rotating wheel for intervals 2..99.
+ * Compact rotating wheel for intervals 2..99 with partially visible fading neighbors
+ * matching the expressive ClockWheelPicker style.
  * Tapping the selected center value lets the user type any interval from 2 to 365.
- * When a typed value is above 99, a matching static 3-row view is shown so tapping reopens input.
  */
 @Composable
 fun IntervalWheelPicker(
@@ -58,7 +58,7 @@ fun IntervalWheelPicker(
 
     Box(
         modifier = modifier
-            .width(72.dp)
+            .width(76.dp)
             .height(IntervalPickerHeight)
             .clip(RoundedCornerShape(14.dp))
             .semantics { contentDescription = "Every $clamped days. Tap to type a value." },
@@ -69,8 +69,8 @@ fun IntervalWheelPicker(
                 .fillMaxWidth()
                 .height(IntervalItemHeight)
                 .background(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(12.dp)
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(14.dp)
                 )
         )
 
@@ -104,14 +104,15 @@ fun IntervalWheelPicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntervalPickerHeight)
+                    .verticalFadeEdge(topFadeEnd = 0.28f, bottomFadeStart = 0.72f)
             ) {
                 items(count = wheelItems.size) { index ->
                     val number = wheelItems[index]
                     val distance = abs(index - centeredIndex)
                     val targetAlpha = when (distance) {
                         0 -> 1f
-                        1 -> 0.34f
-                        else -> 0.12f
+                        1 -> 0.42f
+                        else -> 0.14f
                     }
                     val targetScale = when (distance) {
                         0 -> 1f
@@ -123,9 +124,13 @@ fun IntervalWheelPicker(
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFeatureSettings = "tnum",
                             fontWeight = if (distance == 0) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 22.sp
+                            fontSize = 23.sp
                         ),
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (distance == 0) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -158,6 +163,7 @@ fun IntervalWheelPicker(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(IntervalPickerHeight)
+                    .verticalFadeEdge(topFadeEnd = 0.28f, bottomFadeStart = 0.72f)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -170,7 +176,7 @@ fun IntervalWheelPicker(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.Medium,
-                        fontSize = 22.sp
+                        fontSize = 23.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -178,7 +184,7 @@ fun IntervalWheelPicker(
                         .fillMaxWidth()
                         .height(IntervalItemHeight)
                         .graphicsLayer {
-                            alpha = 0.34f
+                            alpha = 0.42f
                             scaleX = 0.8f
                             scaleY = 0.8f
                         }
@@ -189,9 +195,9 @@ fun IntervalWheelPicker(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.Bold,
-                        fontSize = 22.sp
+                        fontSize = 23.sp
                     ),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -203,7 +209,7 @@ fun IntervalWheelPicker(
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFeatureSettings = "tnum",
                         fontWeight = FontWeight.Medium,
-                        fontSize = 22.sp
+                        fontSize = 23.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
@@ -211,7 +217,7 @@ fun IntervalWheelPicker(
                         .fillMaxWidth()
                         .height(IntervalItemHeight)
                         .graphicsLayer {
-                            alpha = 0.34f
+                            alpha = 0.42f
                             scaleX = 0.8f
                             scaleY = 0.8f
                         }

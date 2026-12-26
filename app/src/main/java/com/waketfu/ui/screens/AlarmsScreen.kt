@@ -4,10 +4,13 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,8 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -84,6 +86,8 @@ fun AlarmsScreen(
     qrCodes: List<QrCodeEntity>,
     mathSettings: GlobalMathSettings,
     use24HourFormat: Boolean,
+    showHoldHintOnce: Boolean = false,
+    onHoldHintShown: () -> Unit = {},
     onNewAlarm: () -> Unit,
     onEditAlarm: (AlarmEntity) -> Unit,
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
@@ -104,15 +108,25 @@ fun AlarmsScreen(
     var confirmingDelete by remember { mutableStateOf(false) }
     var lockedAction by remember { mutableStateOf<PendingLockedAction?>(null) }
 
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val activeCardColor = if (isDark) Color(0xFF1A263D) else Color(0xFFDFE8FF)
-    val inactiveCardColor = if (isDark) Color(0xFF101622) else Color(0xFFEEF3F9)
-    val sheetBgColor = if (isDark) Color(0xFF111722) else Color(0xFFF2F5FB)
-    val sheetRowColor = if (isDark) Color(0xFF1C2434) else Color(0xFFFFFFFF)
-    val sheetPillBg = if (isDark) Color(0xFF1B3A7C) else Color(0xFFD8E4FF)
-    val sheetPillText = if (isDark) Color(0xFFDCE6FF) else Color(0xFF0A245C)
-    val sheetBadgeBg = if (isDark) Color(0xFF1B3A7C) else Color(0xFFDCE6FF)
-    val sheetBadgeIcon = if (isDark) Color(0xFFDCE6FF) else Color(0xFF2452B3)
+    var showingHoldHint by remember { mutableStateOf(false) }
+    LaunchedEffect(showHoldHintOnce) {
+        if (showHoldHintOnce) {
+            delay(150L)
+            showingHoldHint = true
+            delay(4_000L)
+            showingHoldHint = false
+            onHoldHintShown()
+        }
+    }
+
+    val activeCardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val inactiveCardColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val sheetBgColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val sheetRowColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val sheetPillBg = MaterialTheme.colorScheme.primaryContainer
+    val sheetPillText = MaterialTheme.colorScheme.onPrimaryContainer
+    val sheetBadgeBg = MaterialTheme.colorScheme.primaryContainer
+    val sheetBadgeIcon = MaterialTheme.colorScheme.onPrimaryContainer
 
     val nextEntry = remember(alarms, now) {
         AlarmScheduleCalculator.getNextAlarmAcrossAll(alarms, now)
@@ -269,15 +283,32 @@ fun AlarmsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = if (alarms.isEmpty()) {
-                        "0 alarms"
-                    } else {
-                        "• ${alarms.count { it.enabled }}/${alarms.size} active"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier.clipToBounds(),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    val headerHintText = when {
+                        alarms.isEmpty() -> "0 alarms"
+                        showingHoldHint -> "• hold cards for options"
+                        else -> "• ${alarms.count { it.enabled }}/${alarms.size} active"
+                    }
+                    AnimatedContent(
+                        targetState = headerHintText,
+                        transitionSpec = {
+                            (slideInHorizontally(tween(380)) { it } + fadeIn(tween(240))) togetherWith
+                                (slideOutHorizontally(tween(380)) { -it } + fadeOut(tween(200)))
+                        },
+                        label = "alarms_header_hint"
+                    ) { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 

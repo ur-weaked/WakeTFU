@@ -50,9 +50,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -84,6 +82,7 @@ import com.waketfu.data.RepeatMode
 import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.domain.MathEquationGenerator
 import com.waketfu.ui.components.ClockWheelPicker
+import com.waketfu.ui.components.ExpressiveSwitch
 import com.waketfu.ui.components.IntervalWheelPicker
 import com.waketfu.ui.components.SlidingSegmentedControl
 import java.time.Instant
@@ -133,6 +132,10 @@ fun AlarmEditorDialog(
     var vibrate by remember { mutableStateOf(initialAlarm.vibrate) }
     var qrExpanded by remember { mutableStateOf(false) }
     var showDiscardDialog by remember { mutableStateOf(false) }
+    var showTimeInputDialog by remember { mutableStateOf(false) }
+    var hourInputDraft by remember { mutableStateOf("") }
+    var minuteInputDraft by remember { mutableStateOf("") }
+    var periodInputIsPm by remember { mutableStateOf(initialAlarm.hour >= 12) }
 
     val effectiveSelectedDays = if (isNew && !daysTouched) {
         setOf(AlarmScheduleCalculator.smartDefaultDay(hour, minute, ZonedDateTime.now()))
@@ -227,6 +230,20 @@ fun AlarmEditorDialog(
                         onTimeChange = { h, m ->
                             hour = h
                             minute = m
+                        },
+                        onTapToType = {
+                            if (use24HourFormat) {
+                                hourInputDraft = hour.toString().padStart(2, '0')
+                            } else {
+                                val h12 = when (val mod = hour % 12) {
+                                    0 -> 12
+                                    else -> mod
+                                }
+                                hourInputDraft = h12.toString()
+                                periodInputIsPm = hour >= 12
+                            }
+                            minuteInputDraft = minute.toString().padStart(2, '0')
+                            showTimeInputDialog = true
                         }
                     )
 
@@ -288,7 +305,7 @@ fun AlarmEditorDialog(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = FontWeight.Medium
                                                 )
-                                                Switch(
+                                                ExpressiveSwitch(
                                                     checked = deleteAfterRinging,
                                                     onCheckedChange = { deleteAfterRinging = it }
                                                 )
@@ -583,7 +600,7 @@ fun AlarmEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Allow snooze (${initialAlarm.snoozeMinutes} min)", fontWeight = FontWeight.Medium)
-                        Switch(checked = snoozeEnabled, onCheckedChange = { snoozeEnabled = it })
+                        ExpressiveSwitch(checked = snoozeEnabled, onCheckedChange = { snoozeEnabled = it })
                     }
 
                     Row(
@@ -592,25 +609,11 @@ fun AlarmEditorDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("Vibrate while ringing", fontWeight = FontWeight.Medium)
-                        Switch(checked = vibrate, onCheckedChange = { vibrate = it })
+                        ExpressiveSwitch(checked = vibrate, onCheckedChange = { vibrate = it })
                     }
 
                     Spacer(Modifier.height(4.dp))
                 }
-            }
-
-            // Bottom-left circular X cancel button
-            SmallFloatingActionButton(
-                onClick = { requestClose() },
-                shape = CircleShape,
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(16.dp)
-            ) {
-                Icon(Icons.Default.Close, contentDescription = "Cancel")
             }
 
             // Bottom-right circular checkmark Save FAB
@@ -752,6 +755,117 @@ fun AlarmEditorDialog(
             },
             dismissButton = {
                 TextButton(onClick = { showIntervalInputDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (showTimeInputDialog) {
+        val parsedHour = hourInputDraft.toIntOrNull()
+        val parsedMinute = minuteInputDraft.toIntOrNull()
+        val validHour = if (use24HourFormat) {
+            parsedHour != null && parsedHour in 0..23
+        } else {
+            parsedHour != null && parsedHour in 1..12
+        }
+        val validMinute = parsedMinute != null && parsedMinute in 0..59
+        val isTimeValid = validHour && validMinute
+
+        fun applyTypedTime() {
+            if (!isTimeValid || parsedHour == null || parsedMinute == null) return
+            val nextHour24 = if (use24HourFormat) {
+                parsedHour
+            } else {
+                when {
+                    !periodInputIsPm && parsedHour == 12 -> 0
+                    !periodInputIsPm -> parsedHour
+                    parsedHour == 12 -> 12
+                    else -> parsedHour + 12
+                }
+            }
+            hour = nextHour24
+            minute = parsedMinute
+            showTimeInputDialog = false
+        }
+
+        AlertDialog(
+            onDismissRequest = { showTimeInputDialog = false },
+            title = { Text("Enter time") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = hourInputDraft,
+                            onValueChange = { raw ->
+                                if (raw.isEmpty() || (raw.length <= 2 && raw.all(Char::isDigit))) {
+                                    hourInputDraft = raw
+                                }
+                            },
+                            label = { Text(if (use24HourFormat) "Hour (0–23)" else "Hour (1–12)") },
+                            singleLine = true,
+                            isError = hourInputDraft.isNotEmpty() && !validHour,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = ":",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        OutlinedTextField(
+                            value = minuteInputDraft,
+                            onValueChange = { raw ->
+                                if (raw.isEmpty() || (raw.length <= 2 && raw.all(Char::isDigit))) {
+                                    minuteInputDraft = raw
+                                }
+                            },
+                            label = { Text("Min (0–59)") },
+                            singleLine = true,
+                            isError = minuteInputDraft.isNotEmpty() && !validMinute,
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(onDone = { applyTypedTime() }),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (!use24HourFormat) {
+                        SlidingSegmentedControl(
+                            items = listOf(false, true),
+                            selectedItem = periodInputIsPm,
+                            label = { if (it) "PM" else "AM" },
+                            onSelect = { periodInputIsPm = it }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = isTimeValid,
+                    onClick = { applyTypedTime() }
+                ) { Text("Set") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimeInputDialog = false }) {
                     Text("Cancel")
                 }
             }

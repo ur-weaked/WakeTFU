@@ -37,7 +37,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
+            android:fontFamily="sans-serif"
             android:format12Hour="EEE, dd MMM"
             android:format24Hour="EEE, dd MMM"
             android:includeFontPadding="false"
@@ -48,7 +48,7 @@
             android:shadowRadius="4"
             android:singleLine="true"
             android:textColor="#F2FFFFFF"
-            android:textSize="16sp" />
+            android:textSize="22sp" />
 
         <LinearLayout
             android:id="@+id/widget_alarm_container"
@@ -60,9 +60,9 @@
 
             <ImageView
                 android:id="@+id/widget_alarm_icon"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginEnd="5dp"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_marginEnd="6dp"
                 android:contentDescription="Next alarm"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_alarm_widget"
@@ -73,7 +73,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
+                android:fontFamily="sans-serif"
                 android:includeFontPadding="false"
                 android:maxLines="1"
                 android:shadowColor="#80000000"
@@ -83,7 +83,7 @@
                 android:singleLine="true"
                 android:text="Set alarm"
                 android:textColor="#F2FFFFFF"
-                android:textSize="16sp" />
+                android:textSize="22sp" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

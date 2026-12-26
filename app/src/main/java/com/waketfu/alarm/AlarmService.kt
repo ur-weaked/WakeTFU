@@ -15,6 +15,7 @@ import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -30,8 +31,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -55,6 +59,10 @@ class AlarmService : Service() {
     private var lastStartId: Int = 0
     private var pendingDeliveryCount: Int = 0
     private var activeDeliveryJob: Job? = null
+    private var pauseTimerJob: Job? = null
+    private var isPaused: Boolean = false
+    private var pauseEndsAtElapsedMillis: Long = 0L
+    private var lastPhaseHint: String = PHASE_RINGING
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -64,11 +72,17 @@ class AlarmService : Service() {
 
         when (intent?.action) {
             ACTION_PAUSE_RINGING -> {
-                if (!isSessionActive) {
+                if (!isSessionActive || activeAlarmId <= 0L) {
                     stopSelfIfIdle()
                     return START_NOT_STICKY
                 }
-                pausePlayback()
+                val hint = intent.getStringExtra(EXTRA_PHASE_HINT)
+                if (!hint.isNullOrBlank()) {
+                    lastPhaseHint = hint
+                } else if (lastPhaseHint == PHASE_RINGING) {
+                    lastPhaseHint = PHASE_SCANNING
+                }
+                startPauseWindow()
             }
 
             ACTION_RESUME_RINGING -> {
@@ -78,10 +92,11 @@ class AlarmService : Service() {
                     stopSelfIfIdle()
                     return START_NOT_STICKY
                 }
-                forceMaxAlarmVolume()
-                requestAlarmAudioFocus()
-                startAudioWithFallback()
-                if (shouldVibrate) startVibration()
+                val hint = intent.getStringExtra(EXTRA_PHASE_HINT)
+                if (!hint.isNullOrBlank()) {
+                    lastPhaseHint = hint
+                }
+                resumeRingingNow(fromFocusLock = intent.getBooleanExtra(EXTRA_FROM_FOCUS_LOCK, false))
             }
 
             ACTION_STOP_RINGING -> {
@@ -202,6 +217,11 @@ class AlarmService : Service() {
         isSessionActive = true
         activeAlarmId = alarmId
         shouldVibrate = bundledVibrate
+        cancelPauseTimer()
+        isPaused = false
+        pauseEndsAtElapsedMillis = 0L
+        lastPhaseHint = PHASE_RINGING
+        publishPauseState()
 
         AlarmNotifications.cancelUpcomingNotification(this, alarmId)
         AlarmNotifications.cancelSnoozeNotification(this, alarmId)
@@ -377,6 +397,51 @@ class AlarmService : Service() {
         AlarmEventLog.record(this, "No playable alarm sound found")
     }
 
+    private fun startPauseWindow() {
+        cancelPauseTimer()
+        isPaused = true
+        pauseEndsAtElapsedMillis = SystemClock.elapsedRealtime() + PAUSE_DURATION_MILLIS
+        pausePlayback()
+        publishPauseState()
+        pauseTimerJob = serviceScope.launch {
+            delay(PAUSE_DURATION_MILLIS)
+            if (isSessionActive && isPaused && activeAlarmId > 0L) {
+                AlarmEventLog.record(this@AlarmService, "Pause expired #$activeAlarmId")
+                resumeRingingNow(fromFocusLock = false)
+            }
+        }
+    }
+
+    private fun resumeRingingNow(fromFocusLock: Boolean) {
+        val wasPaused = isPaused
+        cancelPauseTimer()
+        isPaused = false
+        pauseEndsAtElapsedMillis = 0L
+        forceMaxAlarmVolume()
+        requestAlarmAudioFocus()
+        startAudioWithFallback()
+        if (shouldVibrate) startVibration()
+        publishPauseState()
+        if (fromFocusLock && wasPaused && activeAlarmId > 0L) {
+            AlarmEventLog.record(this, "Focus lock resumed #$activeAlarmId")
+        }
+    }
+
+    private fun cancelPauseTimer() {
+        pauseTimerJob?.cancel()
+        pauseTimerJob = null
+    }
+
+    private fun publishPauseState() {
+        _pauseState.value = PauseSnapshot(
+            alarmId = activeAlarmId,
+            isPaused = isPaused,
+            pauseEndsAtElapsedMillis = pauseEndsAtElapsedMillis,
+            hasActiveSession = isSessionActive,
+            phaseHint = lastPhaseHint
+        )
+    }
+
     private fun pausePlayback() {
         runCatching {
             if (mediaPlayer?.isPlaying == true) {
@@ -400,8 +465,13 @@ class AlarmService : Service() {
     }
 
     private fun shutdownPlaybackAndSession() {
+        cancelPauseTimer()
+        isPaused = false
+        pauseEndsAtElapsedMillis = 0L
+        lastPhaseHint = PHASE_RINGING
         isSessionActive = false
         activeAlarmId = -1L
+        publishPauseState()
         stopPlaybackAndRestoreVolume()
         AlarmWakeLock.release()
     }
@@ -508,6 +578,14 @@ class AlarmService : Service() {
         return builder.build()
     }
 
+    data class PauseSnapshot(
+        val alarmId: Long = -1L,
+        val isPaused: Boolean = false,
+        val pauseEndsAtElapsedMillis: Long = 0L,
+        val hasActiveSession: Boolean = false,
+        val phaseHint: String = PHASE_RINGING
+    )
+
     companion object {
         const val CHANNEL_ID = "waketfu_ringing_channel"
         const val MISSED_CHANNEL_ID = "waketfu_missed_alarm_channel"
@@ -515,9 +593,17 @@ class AlarmService : Service() {
         const val ACTION_PAUSE_RINGING = "com.waketfu.ACTION_PAUSE_RINGING"
         const val ACTION_RESUME_RINGING = "com.waketfu.ACTION_RESUME_RINGING"
         const val ACTION_STOP_RINGING = "com.waketfu.ACTION_STOP_RINGING"
+        const val EXTRA_PHASE_HINT = "extra_phase_hint"
+        const val EXTRA_FROM_FOCUS_LOCK = "extra_from_focus_lock"
+        const val PHASE_RINGING = "RINGING"
+        const val PHASE_SCANNING = "SCANNING"
+        const val PHASE_MATH = "MATH"
+        const val PAUSE_DURATION_MILLIS = 60_000L
         private const val FALLBACK_NOTIFICATION_ID = 900_001
         private val _stopEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
         val stopEvents: SharedFlow<Long> = _stopEvents.asSharedFlow()
+        private val _pauseState = MutableStateFlow(PauseSnapshot())
+        val pauseState: StateFlow<PauseSnapshot> = _pauseState.asStateFlow()
 
         fun ensureRingingChannel(context: Context) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

@@ -6,6 +6,8 @@ import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -37,6 +39,7 @@ class AlarmActivity : ComponentActivity() {
     private var focusLockActive = false
     private var leavingForSystemPrompt = false
     private var isRinging = true
+    private var lastRelaunchAttemptElapsed = 0L
     private var currentAlarmId by mutableLongStateOf(-1L)
     private var currentIsTest by mutableStateOf(false)
 
@@ -60,6 +63,7 @@ class AlarmActivity : ComponentActivity() {
 
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+            val servicePauseState by AlarmService.pauseState.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = when (settings.themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -94,13 +98,34 @@ class AlarmActivity : ComponentActivity() {
                     // Prevent accidental back dismissal while ringing
                 }
                 key(currentAlarmId) {
+                    val initialPhaseHint = remember(currentAlarmId) {
+                        val snap = AlarmService.pauseState.value
+                        if (snap.hasActiveSession && snap.alarmId == currentAlarmId) {
+                            snap.phaseHint
+                        } else {
+                            AlarmService.PHASE_RINGING
+                        }
+                    }
                     RingingScreen(
                         alarm = alarm,
+                        activeAlarmId = currentAlarmId,
                         assignedCode = assignedCode,
                         mathSettings = settings.mathSettings,
                         use24HourFormat = settings.use24HourFormat,
-                        onPauseRinging = { sendServiceAction(AlarmService.ACTION_PAUSE_RINGING) },
-                        onResumeRinging = { sendServiceAction(AlarmService.ACTION_RESUME_RINGING) },
+                        initialPhaseHint = initialPhaseHint,
+                        servicePauseState = servicePauseState,
+                        onPauseRinging = { phaseHint ->
+                            sendServiceAction(
+                                action = AlarmService.ACTION_PAUSE_RINGING,
+                                phaseHint = phaseHint
+                            )
+                        },
+                        onResumeRinging = { phaseHint ->
+                            sendServiceAction(
+                                action = AlarmService.ACTION_RESUME_RINGING,
+                                phaseHint = phaseHint
+                            )
+                        },
                         onDismiss = {
                             completeAlarm(isTest = currentIsTest, alarm = alarm)
                         },
@@ -153,14 +178,42 @@ class AlarmActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (focusLockActive && !leavingForSystemPrompt && isRinging && currentAlarmId > 0L) {
-            val relaunch = Intent(this, AlarmActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
-                putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
-            }
-            runCatching { startActivity(relaunch) }
+        enforceFocusLock()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        enforceFocusLock()
+    }
+
+    private fun enforceFocusLock() {
+        if (isFinishing || isChangingConfigurations) return
+        if (!focusLockActive || leavingForSystemPrompt || !isRinging || currentAlarmId <= 0L) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (pm != null && !pm.isInteractive) return
+
+        // Always cancel any active pause immediately so switching apps never buys silence,
+        // even on Android 14+ / OEMs that block pulling the UI back over the launcher.
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRelaunchAttemptElapsed < 400L) return
+        lastRelaunchAttemptElapsed = now
+
+        sendServiceAction(
+            action = AlarmService.ACTION_RESUME_RINGING,
+            fromFocusLock = true
+        )
+
+        val relaunch = Intent(this, AlarmActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            )
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
+            putExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
         }
+        runCatching { startActivity(relaunch) }
     }
 
     private fun requestUnlockedThen(action: () -> Unit) {
@@ -189,8 +242,20 @@ class AlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun sendServiceAction(action: String) {
-        val intent = Intent(this, AlarmService::class.java).apply { this.action = action }
+    private fun sendServiceAction(
+        action: String,
+        phaseHint: String? = null,
+        fromFocusLock: Boolean = false
+    ) {
+        val intent = Intent(this, AlarmService::class.java).apply {
+            this.action = action
+            if (phaseHint != null) {
+                putExtra(AlarmService.EXTRA_PHASE_HINT, phaseHint)
+            }
+            if (fromFocusLock) {
+                putExtra(AlarmService.EXTRA_FROM_FOCUS_LOCK, true)
+            }
+        }
         try {
             startService(intent)
         } catch (_: IllegalStateException) {

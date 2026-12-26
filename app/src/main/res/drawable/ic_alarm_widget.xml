@@ -1,10 +1,10 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="16dp"
-    android:height="16dp"
+    android:width="22dp"
+    android:height="22dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
 
-    <!-- Scaled inside its 16dp canvas so the visible glyph matches 16sp digit height and baseline -->
+    <!-- Scaled inside its 22dp canvas so the visible glyph matches 22sp digit height and baseline -->
     <group
         android:pivotX="12"
         android:pivotY="12"

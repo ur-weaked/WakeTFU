@@ -185,6 +185,7 @@ private fun WakeTFURoot(
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
     var showAddQrDialog by remember { mutableStateOf(false) }
     var showEasterEgg by remember { mutableStateOf(false) }
+    var hasShownHoldHint by remember { mutableStateOf(false) }
 
     LaunchedEffect(openNewAlarmRequest) {
         if (openNewAlarmRequest) {
@@ -299,6 +300,8 @@ private fun WakeTFURoot(
                         qrCodes = qrCodes,
                         mathSettings = settings.mathSettings,
                         use24HourFormat = settings.use24HourFormat,
+                        showHoldHintOnce = !hasShownHoldHint && alarms.isNotEmpty(),
+                        onHoldHintShown = { hasShownHoldHint = true },
                         onNewAlarm = { editingAlarm = vm.newAlarmTemplate() to true },
                         onEditAlarm = { editingAlarm = it to false },
                         onToggleAlarm = vm::toggleAlarm,
@@ -355,7 +358,7 @@ private fun WakeTFURoot(
                     .fillMaxHeight()
                     .width(280.dp),
                 shape = RoundedCornerShape(topStart = 28.dp, bottomStart = 28.dp),
-                color = if (darkTheme) MaterialTheme.colorScheme.surface else Color(0xFFF7F9FD),
+                color = if (darkTheme) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerLowest,
                 tonalElevation = 0.dp
             ) {
                 Column(

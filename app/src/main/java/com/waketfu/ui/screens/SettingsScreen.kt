@@ -2,7 +2,6 @@ package com.waketfu.ui.screens
 
 import android.Manifest
 import android.app.AlarmManager
-import android.app.Notification
 import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -76,7 +74,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.waketfu.BuildConfig
 import com.waketfu.alarm.AlarmEventLog
 import com.waketfu.alarm.AlarmScheduler
-import com.waketfu.alarm.AlarmService
 import com.waketfu.alarm.DeviceDiagnostics
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.AppSettings
@@ -158,19 +155,6 @@ fun SettingsScreen(
         else {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.canUseFullScreenIntent()
-        }
-    }
-    val lockScreenAlertsReady = remember(context, refreshTick, notificationsGranted) {
-        if (!notificationsGranted) false
-        else {
-            runCatching {
-                AlarmService.ensureRingingChannel(context)
-                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                val channel = nm.getNotificationChannel(AlarmService.CHANNEL_ID)
-                channel != null &&
-                    channel.importance >= NotificationManager.IMPORTANCE_HIGH &&
-                    channel.lockscreenVisibility != Notification.VISIBILITY_SECRET
-            }.getOrDefault(false)
         }
     }
     val batteryUnrestricted = remember(context, refreshTick) {
@@ -296,33 +280,6 @@ fun SettingsScreen(
                 }
             )
         )
-        add(
-            PermissionEntry(
-                title = "Lock-screen alerts",
-                subtitle = "Verify \"Show on lock screen\" is enabled for alarms.",
-                icon = Icons.Default.ScreenLockPortrait,
-                granted = lockScreenAlertsReady,
-                onClick = {
-                    runCatching {
-                        AlarmService.ensureRingingChannel(context)
-                        context.startActivity(
-                            Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
-                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL_ID)
-                            }
-                        )
-                    }.onFailure {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                }
-                            )
-                        }.onFailure { openAppDetails() }
-                    }
-                }
-            )
-        )
         // Exact alarms toggle only applies on Android 12 / 12L (API 31–32).
         // Android 13+ auto-grants USE_EXACT_ALARM as a non-toggleable alarm clock permission.
         if (Build.VERSION.SDK_INT in Build.VERSION_CODES.S..Build.VERSION_CODES.S_V2) {
@@ -401,8 +358,6 @@ fun SettingsScreen(
             )
         )
     }
-    val detectablePermissions = permissions.filter { it.granted != null }
-    val grantedCount = detectablePermissions.count { it.granted == true }
 
     val testTarget = alarms.firstOrNull { it.enabled } ?: alarms.firstOrNull()
     val nextAlarmLabel = nextSystemAlarm?.let { (millis, ownerPkg) ->
@@ -601,23 +556,13 @@ fun SettingsScreen(
 
         // Group 2: Permissions block with circular check badges
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Permissions",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "$grantedCount of ${detectablePermissions.size} ready",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = "Permissions",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 permissions.forEachIndexed { index, entry ->

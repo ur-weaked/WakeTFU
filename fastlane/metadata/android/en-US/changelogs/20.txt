@@ -1,0 +1,5 @@
+• Refreshed cobalt theme, clearer card contrast, M3 checkmark-only switches, and removed editor X button.
+• New fading time & interval wheels with highlight pills, stacked AM/PM toggle, and tap-to-type entry.
+• Larger clock widget text with dd MMM dates (6+ days away); one-time hold hint on Alarms.
+• Cleaned up Settings (dropped Lock-screen alerts and ready count).
+• Service-backed 1-min pause timer, stronger Focus Lock, stay on scanner/math on expiry, and accurate notification reopen state.

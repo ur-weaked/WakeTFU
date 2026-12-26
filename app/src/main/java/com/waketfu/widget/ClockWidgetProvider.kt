@@ -21,6 +21,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 /**
@@ -78,6 +79,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
         private val timeFmt24 = DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault())
         private val timeFmt12 = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
         private val dayFmt = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+        private val dateFmt = DateTimeFormatter.ofPattern("dd MMM", Locale.getDefault())
 
         private val REFRESH_ACTIONS = setOf(
             AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED,
@@ -119,7 +121,12 @@ class ClockWidgetProvider : AppWidgetProvider() {
             val alarmText = if (nextInfo != null) {
                 val zoned = Instant.ofEpochMilli(nextInfo.triggerTime).atZone(ZoneId.systemDefault())
                 val timePart = (if (use24Hour) timeFmt24 else timeFmt12).format(zoned)
-                val dayPart = if (zoned.toLocalDate() != LocalDate.now()) "${dayFmt.format(zoned)} " else ""
+                val daysAway = ChronoUnit.DAYS.between(LocalDate.now(), zoned.toLocalDate())
+                val dayPart = when {
+                    daysAway <= 0L -> ""
+                    daysAway >= 6L -> "${dateFmt.format(zoned)} "
+                    else -> "${dayFmt.format(zoned)} "
+                }
                 "$dayPart$timePart"
             } else {
                 "Set alarm"

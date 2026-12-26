@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.8-beta (versionCode 20)
+
+### Changed
+- **Refreshed cobalt theme & M3 polish:** Sharpened light/dark cobalt colors with clearer card contrast, unified alarm card and sheet colors, checkmark-only toggles (no X when off) across every screen including the editor, and removed the editor's bottom-left close button (Back exits cleanly or prompts to save).
+- **Redesigned time & interval pickers:** Highlight pills on active values, partially visible fading neighbors, a stacked **AM** / **PM** toggle, and tap-to-type entry without extra header buttons.
+- **Clock widget & Alarms header:** Larger regular-weight widget text with matching alarm icon and `dd MMM` dates for alarms 6+ days away; one-time **hold cards for options** hint on Alarms pushed aside by the active count after 4 seconds.
+- **Cleaner Settings:** Removed **Lock-screen alerts** and the permission readiness count.
+
+### Fixed
+- **Reliable pause & Focus Lock:** Moved the 1-minute pause timer into the foreground alarm service so alarms always resume ringing even if the screen is closed or reclaimed, kept you on the scanner/math screen when the pause ends, immediately cancelled pauses and retried returning on app switch while Focus Lock is on, and restored the exact screen and remaining pause time when reopening from the notification.
+
 ## 0.5.4-beta (versionCode 19)
 
 ### Changed

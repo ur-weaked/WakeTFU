@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,12 +15,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -61,6 +65,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -73,6 +78,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.waketfu.alarm.AlarmService
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.EmergencyExitMode
 import com.waketfu.data.GlobalMathSettings
@@ -98,11 +104,14 @@ private data class MathExitSpot(
 @Composable
 fun RingingScreen(
     alarm: AlarmEntity?,
+    activeAlarmId: Long = -1L,
     assignedCode: QrCodeEntity?,
     mathSettings: GlobalMathSettings,
     use24HourFormat: Boolean,
-    onPauseRinging: () -> Unit,
-    onResumeRinging: () -> Unit,
+    initialPhaseHint: String = AlarmService.PHASE_RINGING,
+    servicePauseState: AlarmService.PauseSnapshot = AlarmService.PauseSnapshot(),
+    onPauseRinging: (phaseHint: String) -> Unit,
+    onResumeRinging: (phaseHint: String?) -> Unit,
     onDismiss: () -> Unit,
     onSnooze: () -> Unit,
     onOpeningSystemSettings: () -> Unit = {},
@@ -136,8 +145,28 @@ fun RingingScreen(
         onPermissionPromptFinished()
     }
 
-    var phase by remember { mutableStateOf(RingPhase.RINGING) }
-    var pausedSecondsLeft by remember { mutableIntStateOf(60) }
+    val initialPhase = remember(initialPhaseHint) {
+        when (initialPhaseHint) {
+            AlarmService.PHASE_SCANNING -> RingPhase.SCANNING
+            AlarmService.PHASE_MATH -> RingPhase.MATH
+            else -> RingPhase.RINGING
+        }
+    }
+    var phase by remember { mutableStateOf(initialPhase) }
+    var pausedSecondsLeft by remember {
+        mutableIntStateOf(
+            computeRemainingSeconds(servicePauseState, activeAlarmId)
+        )
+    }
+    var isRingingPaused by remember {
+        mutableStateOf(
+            servicePauseState.hasActiveSession &&
+                servicePauseState.alarmId == activeAlarmId &&
+                servicePauseState.isPaused &&
+                computeRemainingSeconds(servicePauseState, activeAlarmId) > 0
+        )
+    }
+    var awaitingServicePause by remember { mutableStateOf(false) }
     var scanMessage by remember { mutableStateOf<String?>(null) }
     var scanMatched by remember { mutableStateOf(false) }
     var isDismissing by remember { mutableStateOf(false) }
@@ -172,31 +201,70 @@ fun RingingScreen(
         }
     }
 
-    // 1-minute pause countdown when user taps Stop or Emergency Exit
+    fun startOneMinutePause(targetPhase: RingPhase) {
+        if (scanMatched || isDismissing) return
+        awaitingServicePause = true
+        pausedSecondsLeft = 60
+        isRingingPaused = true
+        onPauseRinging(targetPhase.name)
+    }
+
+    // Request camera permission once when entering SCANNING without permission
     LaunchedEffect(phase) {
         if (phase == RingPhase.RINGING) {
+            awaitingServicePause = false
+            isRingingPaused = false
+            pausedSecondsLeft = 0
             scanMatched = false
             torchEnabled = false
             permissionAutoRequested = false
             return@LaunchedEffect
         }
-        pausedSecondsLeft = 60
         if (phase == RingPhase.SCANNING && !hasCameraPermission && !permissionAutoRequested) {
             permissionAutoRequested = true
             onRequestCameraPermission {
                 permissionLauncher.launch(Manifest.permission.CAMERA)
             }
         }
-        while (pausedSecondsLeft > 0) {
-            delay(1_000L)
-            if (scanMatched || isDismissing) return@LaunchedEffect
-            pausedSecondsLeft -= 1
+    }
+
+    // Mirror AlarmService's authoritative monotonic pause timer so backgrounding/recreating
+    // AlarmActivity always shows the true remaining countdown and clears cleanly on expiry or Focus Lock.
+    LaunchedEffect(
+        phase,
+        servicePauseState.hasActiveSession,
+        servicePauseState.alarmId,
+        servicePauseState.isPaused,
+        servicePauseState.pauseEndsAtElapsedMillis,
+        awaitingServicePause
+    ) {
+        if (phase == RingPhase.RINGING) return@LaunchedEffect
+        val matchesSession = servicePauseState.hasActiveSession &&
+            (activeAlarmId <= 0L || servicePauseState.alarmId == activeAlarmId)
+        if (!matchesSession || !servicePauseState.isPaused) {
+            if (awaitingServicePause) {
+                delay(1_500L)
+                awaitingServicePause = false
+                return@LaunchedEffect
+            }
+            if (!servicePauseState.isPaused && matchesSession) {
+                isRingingPaused = false
+                pausedSecondsLeft = 0
+            }
+            return@LaunchedEffect
         }
-        if (scanMatched || isDismissing) return@LaunchedEffect
-        // Grace period expired — resume ringing at max volume
-        torchEnabled = false
-        phase = RingPhase.RINGING
-        onResumeRinging()
+        awaitingServicePause = false
+        isRingingPaused = true
+        while (true) {
+            if (scanMatched || isDismissing) return@LaunchedEffect
+            val remaining = computeRemainingSeconds(servicePauseState, activeAlarmId)
+            pausedSecondsLeft = remaining
+            if (remaining <= 0) {
+                isRingingPaused = false
+                return@LaunchedEffect
+            }
+            delay(250L)
+        }
     }
 
     val progress by animateFloatAsState(
@@ -253,8 +321,8 @@ fun RingingScreen(
                                     equationIndex = 0
                                     answerInput = ""
                                     mathError = null
-                                    onPauseRinging()
                                     phase = RingPhase.MATH
+                                    startOneMinutePause(RingPhase.MATH)
                                 },
                                 modifier = Modifier
                                     .offset(x = iconOffsetX, y = iconOffsetY)
@@ -323,8 +391,8 @@ fun RingingScreen(
                                         scanMessage = null
                                         scanMatched = false
                                         torchEnabled = false
-                                        onPauseRinging()
                                         phase = RingPhase.SCANNING
+                                        startOneMinutePause(RingPhase.SCANNING)
                                     },
                                     shape = RoundedCornerShape(24.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -435,19 +503,28 @@ fun RingingScreen(
                             }
                         }
 
-                        // Floating top controls: pause progress bar, Back button, timer pill, flash toggle
+                        // Floating top controls: pause progress bar, Back button, timer pill / invisible re-pause target, flash toggle
                         Column(
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .fillMaxWidth()
                                 .statusBarsPadding()
                         ) {
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                color = if (scanMatched) Color(0xFF4ADE80) else MaterialTheme.colorScheme.tertiary,
-                                trackColor = Color.White.copy(alpha = 0.25f),
-                                modifier = Modifier.fillMaxWidth().height(5.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                            ) {
+                                if (isRingingPaused) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        color = if (scanMatched) Color(0xFF4ADE80) else MaterialTheme.colorScheme.tertiary,
+                                        trackColor = Color.White.copy(alpha = 0.25f),
+                                        strokeCap = StrokeCap.Round,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -460,7 +537,7 @@ fun RingingScreen(
                                         torchEnabled = false
                                         scanMatched = false
                                         phase = RingPhase.RINGING
-                                        onResumeRinging()
+                                        onResumeRinging(AlarmService.PHASE_RINGING)
                                     },
                                     modifier = Modifier
                                         .size(44.dp)
@@ -474,16 +551,31 @@ fun RingingScreen(
                                     )
                                 }
 
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = Color.Black.copy(alpha = 0.48f)
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 140.dp, minHeight = 40.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            enabled = !isRingingPaused && !scanMatched && !isDismissing
+                                        ) {
+                                            startOneMinutePause(RingPhase.SCANNING)
+                                        },
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "Paused · ${formatTimer(pausedSecondsLeft)}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
+                                    if (isRingingPaused) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color.Black.copy(alpha = 0.48f)
+                                        ) {
+                                            Text(
+                                                text = "Paused · ${formatTimer(pausedSecondsLeft)}",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = Color.White,
+                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (hasCameraPermission && hasFlashUnit) {
@@ -562,12 +654,21 @@ fun RingingScreen(
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     ) {
-                        LinearProgressIndicator(
-                            progress = { progress },
-                            color = MaterialTheme.colorScheme.tertiary,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier.fillMaxWidth().height(5.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(7.dp)
+                        ) {
+                            if (isRingingPaused) {
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    strokeCap = StrokeCap.Round,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -577,15 +678,30 @@ fun RingingScreen(
                         ) {
                             IconButton(onClick = {
                                 phase = RingPhase.RINGING
-                                onResumeRinging()
+                                onResumeRinging(AlarmService.PHASE_RINGING)
                             }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Resume ringing")
                             }
-                            Text(
-                                text = "Paused · resumes in ${formatTimer(pausedSecondsLeft)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.tertiary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 140.dp, minHeight = 40.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        enabled = !isRingingPaused && !isDismissing
+                                    ) {
+                                        startOneMinutePause(RingPhase.MATH)
+                                    },
+                                contentAlignment = Alignment.CenterEnd
+                            ) {
+                                if (isRingingPaused) {
+                                    Text(
+                                        text = "Paused · resumes in ${formatTimer(pausedSecondsLeft)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.tertiary
+                                    )
+                                }
+                            }
                         }
 
                         if (current != null) {
@@ -679,4 +795,17 @@ fun RingingScreen(
 private fun formatTimer(totalSeconds: Int): String {
     val s = totalSeconds.coerceAtLeast(0)
     return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+}
+
+private fun computeRemainingSeconds(
+    snapshot: AlarmService.PauseSnapshot,
+    activeAlarmId: Long
+): Int {
+    val matches = snapshot.hasActiveSession &&
+        (activeAlarmId <= 0L || snapshot.alarmId == activeAlarmId) &&
+        snapshot.isPaused
+    if (!matches) return 0
+    val remainingMillis = snapshot.pauseEndsAtElapsedMillis - SystemClock.elapsedRealtime()
+    if (remainingMillis <= 0L) return 0
+    return ((remainingMillis + 999L) / 1000L).toInt().coerceIn(0, 60)
 }

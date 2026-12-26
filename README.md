@@ -35,7 +35,6 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 | --- | --- |
 | Camera | Scans QR codes on your device to stop alarms. Frames are never stored or shared. |
 | Notifications | Shows the active alarm alert and missed-alarm warnings. |
-| Lock-screen alerts | Opens the alarm channel settings so ringing alerts stay visible on your lock screen. |
 | Exact alarms *(Android 12–12L)* | Lets alarms ring at the exact scheduled minute on Android 12 devices. Built in automatically on Android 13+. |
 | Full-screen alarms *(Android 14+)* | Allows the ringing screen to launch automatically when the alarm fires. |
 | Battery & background | Prevents the system from putting WakeTFU! to sleep before your alarm rings. |
@@ -48,7 +47,7 @@ No accounts. No ads. No tracking. No internet permission. Just full volume, a QR
 
 ## Compatibility & License
 
-- **Current version:** `0.5.4-beta` (beta)
+- **Current version:** `0.5.8-beta` (beta)
 - **Requires:** Android 8.0 or newer
 - **Package ID:** `wake.tfu.alarm`
 - **License:** [MIT](LICENSE)
