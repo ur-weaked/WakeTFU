@@ -25,8 +25,8 @@ android {
         applicationId = "wake.tfu.alarm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.5.8-beta"
+        versionCode = 21
+        versionName = "0.6.2-beta"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

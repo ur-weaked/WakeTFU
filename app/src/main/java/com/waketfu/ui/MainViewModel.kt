@@ -33,6 +33,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = app.repository
     private val settingsStore = app.settingsStore
 
+    val loadedAlarms: StateFlow<List<AlarmEntity>?> = repository.observeAlarms()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     val alarms: StateFlow<List<AlarmEntity>> = repository.observeAlarms()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -44,6 +47,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val settings: StateFlow<AppSettings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
+
+    val activeSnoozes: StateFlow<Map<Long, Long>> = AlarmScheduler.observeActiveSnoozes(app)
 
     init {
         rescheduleAllEnabled()
@@ -80,6 +85,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
             val id = repository.saveAlarm(normalized)
             val saved = normalized.copy(id = id)
+            if (alarm.id > 0L) {
+                AlarmScheduler.cancelSnooze(app, saved.id)
+            }
             AlarmScheduler.scheduleAlarm(app, saved)
         }
     }
@@ -114,6 +122,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ?.toEpochDay()
             }
             repository.setSkipEpochDay(alarm.id, updatedSkip)
+            AlarmScheduler.cancelSnooze(app, alarm.id)
             AlarmScheduler.scheduleAlarm(app, alarm.copy(skipEpochDay = updatedSkip))
         }
     }

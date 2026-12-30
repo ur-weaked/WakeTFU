@@ -78,6 +78,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.waketfu.alarm.AlarmActivity
+import com.waketfu.alarm.AlarmNotifications
+import com.waketfu.alarm.AlarmScheduler
+import com.waketfu.alarm.AlarmService
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.ThemeMode
 import com.waketfu.ui.AppScreen
@@ -128,7 +132,9 @@ class MainActivity : ComponentActivity() {
                     darkTheme = darkTheme,
                     openNewAlarmRequest = openNewAlarmRequest,
                     onConsumeNewAlarmRequest = { openNewAlarmRequest = false },
-                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded
+                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                    onOpenActiveAlarm = ::openActiveAlarm,
+                    onCancelSnoozeAndOpen = ::cancelSnoozeAndOpenAlarm
                 )
             }
         }
@@ -160,6 +166,31 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun openActiveAlarm(alarmId: Long, isSnooze: Boolean, isTest: Boolean) {
+        val intent = Intent(this, AlarmActivity::class.java).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_USER_ACTION
+            )
+            putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+            putExtra(AlarmScheduler.EXTRA_IS_TEST, isTest)
+            putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, isSnooze)
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    private fun cancelSnoozeAndOpenAlarm(alarm: AlarmEntity) {
+        val intent = AlarmNotifications.buildCancelSnoozeIntent(
+            context = this,
+            alarmId = alarm.id,
+            label = alarm.label.ifBlank { "Alarm" },
+            vibrate = alarm.vibrate
+        )
+        runCatching { startActivity(intent) }
+    }
+
     companion object {
         const val EXTRA_OPEN_NEW_ALARM = "extra_open_new_alarm"
         const val ACTION_NEW_ALARM = "com.waketfu.ACTION_NEW_ALARM"
@@ -173,11 +204,18 @@ private fun WakeTFURoot(
     darkTheme: Boolean,
     openNewAlarmRequest: Boolean,
     onConsumeNewAlarmRequest: () -> Unit,
-    onRequestNotificationPermission: () -> Unit
+    onRequestNotificationPermission: () -> Unit,
+    onOpenActiveAlarm: (alarmId: Long, isSnooze: Boolean, isTest: Boolean) -> Unit,
+    onCancelSnoozeAndOpen: (AlarmEntity) -> Unit
 ) {
-    val alarms by vm.alarms.collectAsStateWithLifecycle()
+    val loadedAlarms by vm.loadedAlarms.collectAsStateWithLifecycle()
+    val alarms = loadedAlarms ?: emptyList()
+    val alarmsLoaded = loadedAlarms != null
     val qrCodes by vm.qrCodes.collectAsStateWithLifecycle()
     val loadedSettings by vm.loadedSettings.collectAsStateWithLifecycle()
+    val activeSnoozes by vm.activeSnoozes.collectAsStateWithLifecycle()
+    val servicePauseState by AlarmService.pauseState.collectAsStateWithLifecycle()
+    val activeRingingAlarmId = if (servicePauseState.hasActiveSession) servicePauseState.alarmId else -1L
     val settings = loadedSettings ?: com.waketfu.data.AppSettings()
 
     var currentScreen by remember { mutableStateOf(AppScreen.ALARMS) }
@@ -220,7 +258,7 @@ private fun WakeTFURoot(
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.background,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
                     ),
                     title = {
                         if (currentScreen == AppScreen.ALARMS) {
@@ -300,18 +338,27 @@ private fun WakeTFURoot(
                         qrCodes = qrCodes,
                         mathSettings = settings.mathSettings,
                         use24HourFormat = settings.use24HourFormat,
-                        showHoldHintOnce = !hasShownHoldHint && alarms.isNotEmpty(),
+                        activeSnoozes = activeSnoozes,
+                        activeSession = servicePauseState,
+                        alarmsLoaded = alarmsLoaded,
+                        showHoldHintOnce = alarmsLoaded && !hasShownHoldHint && alarms.isNotEmpty(),
                         onHoldHintShown = { hasShownHoldHint = true },
                         onNewAlarm = { editingAlarm = vm.newAlarmTemplate() to true },
                         onEditAlarm = { editingAlarm = it to false },
                         onToggleAlarm = vm::toggleAlarm,
                         onSkipNext = vm::skipNext,
                         onDuplicateAlarm = vm::duplicateAlarm,
-                        onDeleteAlarm = vm::deleteAlarm
+                        onDeleteAlarm = vm::deleteAlarm,
+                        onOpenActiveAlarm = onOpenActiveAlarm,
+                        onCancelSnoozeAndOpen = onCancelSnoozeAndOpen
                     )
 
                     AppScreen.QR_CODES -> QrCodesScreen(
                         qrCodes = qrCodes,
+                        alarms = alarms,
+                        mathSettings = settings.mathSettings,
+                        activeSnoozes = activeSnoozes,
+                        activeRingingAlarmId = activeRingingAlarmId,
                         showAddDialog = showAddQrDialog,
                         onShowAddDialogChange = { showAddQrDialog = it },
                         onAddQrCode = vm::addQrCode,
@@ -384,25 +431,13 @@ private fun WakeTFURoot(
                         Triple(AppScreen.QR_CODES, "QR Codes", Icons.Default.QrCode2),
                         Triple(AppScreen.SETTINGS, "Settings", Icons.Default.Settings)
                     )
-                    val iconTint = MaterialTheme.colorScheme.onSecondaryContainer
-                    val lightPrimary = MaterialTheme.colorScheme.primary
-                    val drawerColors = if (darkTheme) {
-                        NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = iconTint,
-                            selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            unselectedIconColor = iconTint,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    } else {
-                        NavigationDrawerItemDefaults.colors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedIconColor = iconTint,
-                            selectedTextColor = lightPrimary,
-                            unselectedIconColor = iconTint,
-                            unselectedTextColor = lightPrimary
-                        )
-                    }
+                    val drawerColors = NavigationDrawerItemDefaults.colors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     items.forEach { (screen, label, icon) ->
                         NavigationDrawerItem(
                             icon = { Icon(icon, contentDescription = null) },

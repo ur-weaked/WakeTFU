@@ -66,6 +66,7 @@
             android:showOnLockScreen="true"
             android:showWhenLocked="true"
             android:taskAffinity=""
+            android:theme="@style/Theme.WakeTFU.Alarm"
             android:turnScreenOn="true"
             android:windowSoftInputMode="adjustResize" />
 

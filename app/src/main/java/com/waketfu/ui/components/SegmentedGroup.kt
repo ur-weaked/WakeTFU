@@ -143,6 +143,26 @@ fun Modifier.verticalFadeEdge(
     }
 
 /**
+ * Soft left-edge fade mask so exiting ticker text softens into the edge without dimming resting text.
+ */
+fun Modifier.horizontalLeftFadeEdge(fadeWidth: Dp = 14.dp): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        val fadePx = fadeWidth.toPx().coerceAtMost(size.width)
+        if (fadePx > 0f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.Black),
+                    startX = 0f,
+                    endX = fadePx
+                ),
+                blendMode = BlendMode.DstIn
+            )
+        }
+    }
+
+/**
  * Full-bleed translucent QR scanner cutout with light red -> green tint and 4 solid corner brackets.
  */
 @Composable

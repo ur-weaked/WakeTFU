@@ -73,6 +73,8 @@ fun LockGateDialog(
     actionLabel: String,
     assignedCode: QrCodeEntity?,
     mathSettings: GlobalMathSettings,
+    title: String = "Alarm rings soon",
+    subtitle: String = "Verify to $actionLabel this alarm (due within 1 hour).",
     onVerified: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -127,11 +129,11 @@ fun LockGateDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Alarm rings soon") },
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Verify to $actionLabel this alarm (due within 1 hour).",
+                    text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

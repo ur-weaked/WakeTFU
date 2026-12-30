@@ -122,21 +122,7 @@ object AlarmNotifications {
                 Intent(context, MainActivity::class.java),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val cancelIntent = Intent(context, AlarmActivity::class.java).apply {
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_NO_USER_ACTION
-                )
-                putExtra(AlarmActivity.EXTRA_CANCEL_SNOOZE, true)
-                putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, true)
-                putExtra(AlarmScheduler.EXTRA_IS_TEST, false)
-                putExtra(AlarmScheduler.EXTRA_LABEL, displayLabel)
-                putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
-                putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
-            }
+            val cancelIntent = buildCancelSnoozeIntent(context, alarmId, displayLabel, vibrate)
             val cancelPending = PendingIntent.getActivity(
                 context,
                 (alarmId.toInt() * 10) + 4,
@@ -158,6 +144,27 @@ object AlarmNotifications {
                 .build()
             manager.notify(alarmId.toInt() + SNOOZE_OFFSET, notification)
         }
+    }
+
+    fun buildCancelSnoozeIntent(
+        context: Context,
+        alarmId: Long,
+        label: String,
+        vibrate: Boolean
+    ): Intent = Intent(context, AlarmActivity::class.java).apply {
+        addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        )
+        putExtra(AlarmActivity.EXTRA_CANCEL_SNOOZE, true)
+        putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+        putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, true)
+        putExtra(AlarmScheduler.EXTRA_IS_TEST, false)
+        putExtra(AlarmScheduler.EXTRA_LABEL, label.ifBlank { "Alarm" })
+        putExtra(AlarmScheduler.EXTRA_VIBRATE, vibrate)
+        putExtra(AlarmScheduler.EXTRA_SNOOZE_ENABLED, false)
     }
 
     fun cancelSnoozeNotification(context: Context, alarmId: Long) {

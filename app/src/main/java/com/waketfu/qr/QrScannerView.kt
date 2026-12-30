@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun QrScannerView(
     modifier: Modifier = Modifier,
     torchEnabled: Boolean = false,
+    cutoutFraction: Float = 0.68f,
     onHasFlashUnit: (Boolean) -> Unit = {},
     onQrDetected: (String) -> Unit
 ) {
@@ -88,6 +89,13 @@ fun QrScannerView(
             val previewView = PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
             }
+            val viewDims = intArrayOf(0, 0)
+            previewView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                synchronized(viewDims) {
+                    viewDims[0] = v.width
+                    viewDims[1] = v.height
+                }
+            }
             val providerFuture = ProcessCameraProvider.getInstance(ctx)
             providerFuture.addListener({
                 if (disposed.get()) return@addListener
@@ -104,7 +112,20 @@ fun QrScannerView(
                 analysis.setAnalyzer(cameraExecutor) { imageProxy ->
                     try {
                         if (!disposed.get()) {
-                            val decoded = decodeQrFrame(imageProxy, reader, frameBuffers)
+                            val vw: Int
+                            val vh: Int
+                            synchronized(viewDims) {
+                                vw = viewDims[0]
+                                vh = viewDims[1]
+                            }
+                            val decoded = decodeQrFrame(
+                                imageProxy = imageProxy,
+                                reader = reader,
+                                buffers = frameBuffers,
+                                viewWidth = vw,
+                                viewHeight = vh,
+                                cutoutFraction = cutoutFraction
+                            )
                             if (!decoded.isNullOrBlank()) {
                                 mainExecutor.execute {
                                     if (!disposed.get()) {
@@ -161,7 +182,10 @@ private class FrameBuffers {
 private fun decodeQrFrame(
     imageProxy: ImageProxy,
     reader: MultiFormatReader,
-    buffers: FrameBuffers
+    buffers: FrameBuffers,
+    viewWidth: Int,
+    viewHeight: Int,
+    cutoutFraction: Float
 ): String? {
     if (imageProxy.format != ImageFormat.YUV_420_888) return null
     val yPlane = imageProxy.planes.firstOrNull() ?: return null
@@ -196,14 +220,28 @@ private fun decodeQrFrame(
     }
 
     val rotated = rotateYPlane(yData, width, height, imageProxy.imageInfo.rotationDegrees, buffers)
+    val rotW = rotated.width
+    val rotH = rotated.height
+    val clampedFraction = cutoutFraction.coerceIn(0.2f, 1.0f)
+    val visibleMin = if (viewWidth > 0 && viewHeight > 0) {
+        // Match PreviewView.ScaleType.FILL_CENTER uniform scaling
+        val scale = maxOf(viewWidth.toFloat() / rotW, viewHeight.toFloat() / rotH)
+        minOf(viewWidth / scale, viewHeight / scale)
+    } else {
+        minOf(rotW, rotH).toFloat()
+    }
+    val cropSide = (visibleMin * clampedFraction).toInt().coerceIn(1, minOf(rotW, rotH))
+    val cropLeft = ((rotW - cropSide) / 2).coerceIn(0, rotW - cropSide)
+    val cropTop = ((rotH - cropSide) / 2).coerceIn(0, rotH - cropSide)
+
     val source = PlanarYUVLuminanceSource(
         rotated.data,
-        rotated.width,
-        rotated.height,
-        0,
-        0,
-        rotated.width,
-        rotated.height,
+        rotW,
+        rotH,
+        cropLeft,
+        cropTop,
+        cropSide,
+        cropSide,
         false
     )
     return try {

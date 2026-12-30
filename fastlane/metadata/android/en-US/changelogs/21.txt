@@ -1,0 +1,5 @@
+- Redesigned ringing screen: always-dark blurred backdrop, transparent Stop with expanding cobalt ripples, and 2s hold-to-snooze.
+- Max 1 snooze per alarm, isolated alarm return flow, and locked active/snoozed/paused alarm cards.
+- QR scanner now crops strictly to the corner-bracket frame.
+- Deeper light Next alarm card, clearer dark options sheet, unified menu/tab colors, and tighter widget gap.
+- Smooth Alarms header hint, Settings reorder, and updated UI libraries.

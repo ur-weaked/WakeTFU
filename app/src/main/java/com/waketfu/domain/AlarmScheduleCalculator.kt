@@ -120,8 +120,12 @@ object AlarmScheduleCalculator {
     fun isWithinLockWindow(
         alarm: AlarmEntity,
         now: ZonedDateTime,
-        windowMinutes: Long = 60L
+        windowMinutes: Long = 60L,
+        snoozeUntilMillis: Long? = null
     ): Boolean {
+        if (snoozeUntilMillis != null && snoozeUntilMillis > now.toInstant().toEpochMilli()) {
+            return true
+        }
         if (!alarm.enabled) return false
         val next = getNextOccurrence(alarm, now) ?: return false
         val diffMillis = next.toInstant().toEpochMilli() - now.toInstant().toEpochMilli()

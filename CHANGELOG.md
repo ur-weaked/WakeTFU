@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.6.2-beta (versionCode 21)
+
+### Added
+- **Locked active alarm cards:** While an alarm is ringing, paused, or snoozed, its card stays dimmed with toggle and hold options locked, showing a live timer and **Tap to stop now**. Deleting a QR code assigned to an active, snoozed, or soon-due alarm also requires verification.
+- **QR scanner frame cropping:** Scanning now focuses strictly inside the visible corner brackets so partial codes outside the guide cannot stop an alarm.
+
+### Changed
+- **Redesigned ringing screen:** Always-dark dimmed backdrop with soft wallpaper blur on supported phones, higher clock and date matching the widget, a transparent centered **Stop** button with expanding flat cobalt ripples, and a **Snooze for X min** pill that fills over a 2-second press-and-hold (with a quick hint if tapped too briefly).
+- **One snooze per alarm & cleaner return flow:** Snoozing is limited to once per alarm, and cancelling a snooze re-rings with no Snooze button. Dismissing an alarm now returns you to wherever you came from.
+- **Visual & contrast polish:** Deeper cobalt light-mode **Next alarm** card, lifted dark-mode alarm options sheet for clearer separation, unified side menu and card surfaces across tabs, tighter clock widget spacing, and **Emergency exit rules** moved above **Alarm check** in Settings.
+- **Smoother Alarms header hint:** Waits for alarms to finish loading before sliding **hold an alarm for options** into view, holds for 4 seconds, and fades smoothly out as the active count settles flush right.
+- **Updated Compose libraries:** Upgraded underlying UI libraries for smoother transitions.
+
 ## 0.5.8-beta (versionCode 20)
 
 ### Changed

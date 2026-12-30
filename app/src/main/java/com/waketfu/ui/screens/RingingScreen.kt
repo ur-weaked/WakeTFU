@@ -9,13 +9,23 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +34,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,6 +43,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,7 +53,6 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -50,7 +61,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,12 +77,17 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -87,6 +103,11 @@ import com.waketfu.domain.MathEquationGenerator
 import com.waketfu.qr.QrScannerView
 import com.waketfu.ui.components.CornerBracketScannerOverlay
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlin.math.hypot
 import kotlin.random.Random
 
 private enum class RingPhase {
@@ -97,9 +118,20 @@ private enum class RingPhase {
 
 private data class MathExitSpot(
     val xFraction: Float,
-    val yFraction: Float,
-    val useTopBand: Boolean
+    val yFraction: Float
 )
+
+private val RingScrimColor = Color(0xC204070D)
+private val RingClockColor = Color(0xFFDCE7FF)
+private val RingLabelColor = Color(0xFFC7D8FA).copy(alpha = 0.88f)
+private val RingFallbackBrandColor = Color(0xFF94B5FF).copy(alpha = 0.55f)
+private val RingDateColor = Color(0xFFA0B4D6)
+private val RingRippleCoreColor = Color(0xFF1A47B8)
+private val RingRippleWaveColor = Color(0xFF2D62E8)
+private val RingSnoozeBorderColor = Color(0xFF3A6BE8)
+private val RingSnoozeFillColor = Color(0xFF1E4FD1).copy(alpha = 0.58f)
+private val RingCalcTintColor = Color(0xFFA0B4D6).copy(alpha = 0.24f)
+private const val SNOOZE_HOLD_DURATION_MS = 2000L
 
 @Composable
 fun RingingScreen(
@@ -175,15 +207,8 @@ fun RingingScreen(
     var hasFlashUnit by remember { mutableStateOf(false) }
     var permissionAutoRequested by remember { mutableStateOf(false) }
 
-    // Fresh random safe coordinates chosen once per ringing session (excludes centered controls)
-    val iconSpot = remember(alarm?.id) {
-        MathExitSpot(
-            xFraction = Random.nextFloat(),
-            yFraction = Random.nextFloat(),
-            useTopBand = Random.nextBoolean()
-        )
-    }
-    var centerBlockHeightPx by remember(alarm?.id) { mutableIntStateOf(0) }
+    // Stable random seed per ringing session; actual coordinates exclude only Stop and Snooze.
+    val iconSeed = remember(alarm?.id) { Random.nextInt() }
 
     val exitMode = alarm?.emergencyExitEnum() ?: EmergencyExitMode.NONE
     val equations = remember(alarm?.id, exitMode, mathSettings) {
@@ -276,7 +301,7 @@ fun RingingScreen(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = Color.Transparent
     ) {
         AnimatedContent(
             targetState = phase,
@@ -286,36 +311,99 @@ fun RingingScreen(
             when (currentPhase) {
                 RingPhase.RINGING -> {
                     val density = LocalDensity.current
+                    val haptics = LocalHapticFeedback.current
+                    val scope = rememberCoroutineScope()
+                    val showSnooze = alarm?.snoozeEnabled == true && !isSnooze
+                    val formattedDate = remember {
+                        LocalDate.now().format(DateTimeFormatter.ofPattern("EEE, dd MMM", Locale.getDefault()))
+                    }
+                    val (clockTime, clockPeriod) = formatClock(
+                        alarm?.hour ?: 4,
+                        alarm?.minute ?: 0,
+                        use24HourFormat
+                    )
+                    val rawLabel = alarm?.label?.trim().orEmpty()
+                    val displayLabel = rawLabel.ifBlank { "WakeTFU!" }
+                    val labelColor = if (rawLabel.isBlank()) RingFallbackBrandColor else RingLabelColor
+
+                    val infiniteTransition = rememberInfiniteTransition(label = "stop_ripple")
+                    val rippleProgress by infiniteTransition.animateFloat(
+                        initialValue = 0f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 2600, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "ripple_phase"
+                    )
+
+                    val holdProgress = remember { Animatable(0f) }
+                    var showHoldHint by remember { mutableStateOf(false) }
+                    var snoozeFired by remember { mutableStateOf(false) }
+                    LaunchedEffect(showHoldHint) {
+                        if (showHoldHint) {
+                            delay(1_800L)
+                            showHoldHint = false
+                        }
+                    }
+
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(RingScrimColor)
                             .statusBarsPadding()
                             .navigationBarsPadding()
-                            .padding(24.dp)
                     ) {
-                        val iconSize = 60.dp
-                        val exclusionMargin = 12.dp
-                        val fallbackCenterHeight = if (alarm?.snoozeEnabled == true && !isSnooze) 300.dp else 250.dp
-                        val measuredCenterHeight = if (centerBlockHeightPx > 0) {
-                            with(density) { centerBlockHeightPx.toDp() }
-                        } else {
-                            fallbackCenterHeight
-                        }
-                        val centerHalfHeight = (measuredCenterHeight / 2f) + exclusionMargin
-                        val maxX = (maxWidth - iconSize).coerceAtLeast(0.dp)
-                        val maxY = (maxHeight - iconSize).coerceAtLeast(0.dp)
-                        val topBandMaxY = ((maxHeight / 2f) - centerHalfHeight - iconSize).coerceIn(0.dp, maxY)
-                        val bottomBandMinY = ((maxHeight / 2f) + centerHalfHeight).coerceIn(0.dp, maxY)
-                        val bottomBandSpan = (maxY - bottomBandMinY).coerceAtLeast(0.dp)
+                        val rootW = maxWidth
+                        val rootH = maxHeight
+                        val clockTopPadding = (rootH * 0.11f).coerceIn(28.dp, 88.dp)
+                        val snoozeBottomPadding = (rootH * 0.12f).coerceIn(32.dp, 96.dp)
+                        val stopCoreSize = 118.dp
+                        val rippleMaxDiameter = 252.dp
+                        val calcTargetSize = 60.dp
+                        val calcIconSize = 22.dp
 
-                        val iconOffsetX = maxX * iconSpot.xFraction
-                        val iconOffsetY = if (iconSpot.useTopBand) {
-                            topBandMaxY * iconSpot.yFraction
-                        } else {
-                            bottomBandMinY + (bottomBandSpan * iconSpot.yFraction)
+                        val iconSpot = remember(iconSeed, rootW, rootH, showSnooze) {
+                            val rng = Random(iconSeed)
+                            val wPx = with(density) { rootW.toPx() }
+                            val hPx = with(density) { rootH.toPx() }
+                            val iconPx = with(density) { calcTargetSize.toPx() }
+                            val marginPx = with(density) { 12.dp.toPx() }
+                            val maxX = (wPx - iconPx - marginPx * 2f).coerceAtLeast(1f)
+                            val maxY = (hPx - iconPx - marginPx * 2f).coerceAtLeast(1f)
+                            val centerX = wPx / 2f
+                            val centerY = hPx / 2f
+                            // Exclude the Stop circle core (+ small buffer) and Snooze pill area only;
+                            // non-interactive clock/date/label remain fair hiding spots.
+                            val stopExcludeRadius = with(density) { 86.dp.toPx() } + iconPx / 2f
+                            val snoozeCenterY = hPx - with(density) { (snoozeBottomPadding + 28.dp).toPx() }
+                            val snoozeHalfW = with(density) { 142.dp.toPx() } + iconPx / 2f
+                            val snoozeHalfH = with(density) { 38.dp.toPx() } + iconPx / 2f
+
+                            var chosenX = marginPx + maxX * 0.88f
+                            var chosenY = marginPx + maxY * 0.16f
+                            for (attempt in 0 until 48) {
+                                val candX = marginPx + rng.nextFloat() * maxX
+                                val candY = marginPx + rng.nextFloat() * maxY
+                                val cx = candX + iconPx / 2f
+                                val cy = candY + iconPx / 2f
+                                val hitsStop = hypot(cx - centerX, cy - centerY) < stopExcludeRadius
+                                val hitsSnooze = showSnooze &&
+                                    kotlin.math.abs(cx - centerX) < snoozeHalfW &&
+                                    kotlin.math.abs(cy - snoozeCenterY) < snoozeHalfH
+                                if (!hitsStop && !hitsSnooze) {
+                                    chosenX = candX
+                                    chosenY = candY
+                                    break
+                                }
+                            }
+                            MathExitSpot(
+                                xFraction = (chosenX / wPx.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                                yFraction = (chosenY / hPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                            )
                         }
 
-                        // Subtle 60dp emergency exit icon placed anywhere outside the center controls
+                        // Subtle emergency math exit icon (allowed anywhere outside Stop & Snooze)
                         if (exitMode != EmergencyExitMode.NONE) {
                             IconButton(
                                 onClick = {
@@ -326,95 +414,213 @@ fun RingingScreen(
                                     startOneMinutePause(RingPhase.MATH)
                                 },
                                 modifier = Modifier
-                                    .offset(x = iconOffsetX, y = iconOffsetY)
-                                    .size(iconSize)
+                                    .offset(x = rootW * iconSpot.xFraction, y = rootH * iconSpot.yFraction)
+                                    .size(calcTargetSize)
                                     .clip(CircleShape)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Calculate,
                                     contentDescription = "Emergency math exit",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(24.dp)
+                                    tint = RingCalcTintColor,
+                                    modifier = Modifier.size(calcIconSize)
                                 )
                             }
                         }
 
-                        // Ultra-minimal centered ringing UI: ONLY Time, Label, Stop, and optional Snooze
+                        // Upper-quarter widget-matched label / clock / date block
                         Column(
                             modifier = Modifier
-                                .align(Alignment.Center)
-                                .fillMaxWidth()
-                                .onSizeChanged { size -> centerBlockHeightPx = size.height }
-                                .padding(horizontal = 8.dp),
+                                .align(Alignment.TopCenter)
+                                .padding(top = clockTopPadding, start = 24.dp, end = 24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(28.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val (time, period) = formatClock(
-                                    alarm?.hour ?: 4,
-                                    alarm?.minute ?: 0,
-                                    use24HourFormat
-                                )
-                                Row(verticalAlignment = Alignment.Bottom) {
-                                    Text(
-                                        text = time,
-                                        fontSize = 68.sp,
+                            Text(
+                                text = displayLabel,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
+                            )
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = clockTime,
+                                    style = TextStyle(
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontWeight = FontWeight.Light,
+                                        fontSize = 66.sp,
                                         lineHeight = 68.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum")
+                                        letterSpacing = (-2).sp,
+                                        fontFeatureSettings = "tnum",
+                                        color = RingClockColor
                                     )
-                                    if (period.isNotEmpty()) {
-                                        Text(
-                                            text = " $period",
-                                            fontSize = 24.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                                if (clockPeriod.isNotEmpty()) {
+                                    Text(
+                                        text = " $clockPeriod",
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Light,
+                                        color = RingDateColor,
+                                        modifier = Modifier.padding(bottom = 10.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = formattedDate,
+                                fontFamily = FontFamily.SansSerif,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Normal,
+                                color = RingDateColor,
+                                maxLines = 1,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        // Dead-center transparent Stop circle with 3 crisp flat-filled concentric fading ripples
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(rippleMaxDiameter)
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val coreRadius = with(density) { (stopCoreSize / 2f).toPx() }
+                                val maxRadius = size.minDimension / 2f
+                                val span = (maxRadius - coreRadius).coerceAtLeast(1f)
+
+                                // Two staggered expanding flat-filled ripple discs fading as they grow
+                                val p1 = rippleProgress
+                                val p2 = (rippleProgress + 0.5f) % 1f
+                                val waves = if (p1 > p2) listOf(p1, p2) else listOf(p2, p1)
+                                waves.forEach { t ->
+                                    val r = coreRadius + span * t
+                                    val alpha = (1f - t) * (1f - t) * 0.24f
+                                    if (alpha > 0.005f) {
+                                        drawCircle(
+                                            color = RingRippleWaveColor.copy(alpha = alpha),
+                                            radius = r
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Text(
-                                    text = alarm?.label?.ifBlank { "WakeTFU!" } ?: "WakeTFU!",
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
+                                // Darker translucent core disc behind transparent Stop label
+                                drawCircle(
+                                    color = RingRippleCoreColor.copy(alpha = 0.36f),
+                                    radius = coreRadius
                                 )
                             }
 
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(stopCoreSize)
+                                    .clip(CircleShape)
+                                    .clickable {
                                         scanMessage = null
                                         scanMatched = false
                                         torchEnabled = false
                                         phase = RingPhase.SCANNING
                                         startOneMinutePause(RingPhase.SCANNING)
-                                    },
-                                    shape = RoundedCornerShape(24.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.tertiary,
-                                        contentColor = MaterialTheme.colorScheme.onTertiary
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(60.dp)
-                                ) {
-                                    Text("Stop", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                                }
+                                    }
+                            ) {
+                                Text(
+                                    text = "Stop",
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = RingClockColor
+                                )
+                            }
+                        }
 
-                                if (alarm?.snoozeEnabled == true && !isSnooze) {
-                                    TextButton(onClick = onSnooze) {
-                                        Text(
-                                            text = "Snooze (${alarm.snoozeMinutes} min)",
-                                            fontSize = 17.sp,
-                                            fontWeight = FontWeight.SemiBold
+                        // Outlined cobalt Snooze pill (2s press-and-hold fill progress; max 1 snooze)
+                        if (showSnooze) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = snoozeBottomPadding, start = 24.dp, end = 24.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .widthIn(min = 216.dp)
+                                        .height(52.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, RingSnoozeBorderColor, CircleShape)
+                                        .pointerInput(alarm?.id) {
+                                            detectTapGestures(
+                                                onPress = {
+                                                    if (snoozeFired) return@detectTapGestures
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val fillJob = scope.launch {
+                                                        holdProgress.animateTo(
+                                                            targetValue = 1f,
+                                                            animationSpec = tween(
+                                                                durationMillis = SNOOZE_HOLD_DURATION_MS.toInt(),
+                                                                easing = LinearEasing
+                                                            )
+                                                        )
+                                                        if (!snoozeFired) {
+                                                            snoozeFired = true
+                                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            onSnooze()
+                                                        }
+                                                    }
+                                                    val released = tryAwaitRelease()
+                                                    if (released && !snoozeFired) {
+                                                        fillJob.cancel()
+                                                        showHoldHint = true
+                                                        scope.launch {
+                                                            holdProgress.animateTo(0f, tween(durationMillis = 220))
+                                                        }
+                                                    } else if (!snoozeFired) {
+                                                        fillJob.cancel()
+                                                        scope.launch {
+                                                            holdProgress.animateTo(0f, tween(durationMillis = 220))
+                                                        }
+                                                    }
+                                                }
+                                            )
+                                        }
+                                ) {
+                                    // Smooth left-to-right cobalt hold fill
+                                    if (holdProgress.value > 0f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .fillMaxWidth(holdProgress.value.coerceIn(0f, 1f))
+                                                .fillMaxHeight()
+                                                .background(RingSnoozeFillColor)
                                         )
                                     }
+                                    Text(
+                                        text = "Snooze for ${alarm?.snoozeMinutes ?: 5} min",
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 18.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = RingClockColor,
+                                        modifier = Modifier.padding(horizontal = 28.dp)
+                                    )
+                                }
+                                AnimatedVisibility(
+                                    visible = showHoldHint,
+                                    enter = fadeIn(tween(150)),
+                                    exit = fadeOut(tween(260))
+                                ) {
+                                    Text(
+                                        text = "Hold to snooze",
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontSize = 13.sp,
+                                        color = RingDateColor.copy(alpha = 0.85f)
+                                    )
                                 }
                             }
                         }
@@ -652,6 +858,7 @@ fun RingingScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     ) {

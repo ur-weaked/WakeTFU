@@ -330,7 +330,7 @@ fun AlarmEditorDialog(
                                                         color = if (matches) {
                                                             MaterialTheme.colorScheme.primary
                                                         } else {
-                                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                                            MaterialTheme.colorScheme.surfaceContainerLow
                                                         },
                                                         contentColor = if (matches) {
                                                             MaterialTheme.colorScheme.onPrimary
@@ -375,7 +375,7 @@ fun AlarmEditorDialog(
                                                         color = if (active) {
                                                             MaterialTheme.colorScheme.primaryContainer
                                                         } else {
-                                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                                            MaterialTheme.colorScheme.surfaceContainerLow
                                                         },
                                                         contentColor = if (active) {
                                                             MaterialTheme.colorScheme.onPrimaryContainer
@@ -620,7 +620,7 @@ fun AlarmEditorDialog(
             FloatingActionButton(
                 onClick = { if (canSave) onSave(draft) },
                 shape = CircleShape,
-                containerColor = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                containerColor = if (canSave) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
                 contentColor = if (canSave) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
                 modifier = Modifier

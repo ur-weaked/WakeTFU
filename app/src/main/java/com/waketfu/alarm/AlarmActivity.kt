@@ -4,6 +4,7 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -75,13 +76,10 @@ class AlarmActivity : ComponentActivity() {
                 ThemeMode.DARK -> true
             }
 
-            LaunchedEffect(darkTheme) {
-                val style = if (darkTheme) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
-                } else {
-                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
-                }
-                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            LaunchedEffect(Unit) {
+                // Ringing screen backdrop is always dark regardless of system Light/Dark mode.
+                val darkBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                enableEdgeToEdge(statusBarStyle = darkBarStyle, navigationBarStyle = darkBarStyle)
             }
 
             LaunchedEffect(settings.focusLockEnabled) {
@@ -212,6 +210,7 @@ class AlarmActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         leavingForSystemPrompt = false
+        applyWindowBackdropBlur()
     }
 
     override fun onUserLeaveHint() {
@@ -325,6 +324,7 @@ class AlarmActivity : ComponentActivity() {
                         app.repository.setAlarmEnabled(alarm.id, false)
                     }
                 } else {
+                    AlarmScheduler.cancelSnooze(this@AlarmActivity, alarm.id)
                     app.repository.setSkipEpochDay(alarm.id, null)
                     AlarmScheduler.scheduleAlarm(this@AlarmActivity, alarm.copy(skipEpochDay = null))
                 }
@@ -349,8 +349,39 @@ class AlarmActivity : ComponentActivity() {
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
         )
+        applyWindowBackdropBlur()
+    }
+
+    private fun applyWindowBackdropBlur() {
+        window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+        val blurPx = (48f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        var blurApplied = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val enabled = windowManager.isCrossWindowBlurEnabled
+                if (enabled) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(blurPx)
+                    window.attributes = window.attributes.apply {
+                        blurBehindRadius = blurPx
+                        dimAmount = 0.68f
+                    }
+                    blurApplied = true
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(0)
+                }
+            }
+        }
+        if (!blurApplied) {
+            window.attributes = window.attributes.apply {
+                dimAmount = 0.80f
+            }
+        }
     }
 
     companion object {

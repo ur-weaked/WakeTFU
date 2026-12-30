@@ -4,12 +4,16 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.os.Build
 import com.waketfu.MainActivity
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.SettingsStore
 import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.widget.ClockWidgetProvider
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -31,8 +35,70 @@ object AlarmScheduler {
     const val ACTION_UPCOMING_REMINDER = "com.waketfu.ACTION_UPCOMING_REMINDER"
     const val ACTION_CANCEL_SNOOZE = "com.waketfu.ACTION_CANCEL_SNOOZE"
 
+    private const val SNOOZE_PREFS_NAME = "waketfu_active_snoozes"
+
     private val shortFmt24 = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault())
     private val shortFmt12 = DateTimeFormatter.ofPattern("EEE h:mm a", Locale.getDefault())
+    private val _activeSnoozes = MutableStateFlow<Map<Long, Long>>(emptyMap())
+
+    @Volatile
+    private var snoozesHydrated = false
+
+    private fun getSnoozePrefs(context: Context): SharedPreferences =
+        context.applicationContext
+            .createDeviceProtectedStorageContext()
+            .getSharedPreferences(SNOOZE_PREFS_NAME, Context.MODE_PRIVATE)
+
+    @Synchronized
+    private fun ensureSnoozesHydrated(context: Context) {
+        if (snoozesHydrated) return
+        runCatching {
+            val prefs = getSnoozePrefs(context)
+            val now = System.currentTimeMillis()
+            val loaded = mutableMapOf<Long, Long>()
+            var editor: SharedPreferences.Editor? = null
+            for ((k, v) in prefs.all) {
+                val id = k.toLongOrNull()
+                val until = v as? Long
+                if (id != null && id > 0L && until != null && until > now) {
+                    loaded[id] = until
+                } else {
+                    if (editor == null) editor = prefs.edit()
+                    editor.remove(k)
+                }
+            }
+            editor?.apply()
+            _activeSnoozes.value = loaded
+        }
+        snoozesHydrated = true
+    }
+
+    fun observeActiveSnoozes(context: Context): StateFlow<Map<Long, Long>> {
+        ensureSnoozesHydrated(context)
+        return _activeSnoozes.asStateFlow()
+    }
+
+    @Synchronized
+    private fun saveSnoozeRecord(context: Context, alarmId: Long, triggerMillis: Long) {
+        if (alarmId <= 0L) return
+        ensureSnoozesHydrated(context)
+        runCatching {
+            getSnoozePrefs(context).edit().putLong(alarmId.toString(), triggerMillis).apply()
+        }
+        _activeSnoozes.value = _activeSnoozes.value + (alarmId to triggerMillis)
+    }
+
+    @Synchronized
+    fun clearSnoozeRecord(context: Context, alarmId: Long) {
+        if (alarmId <= 0L) return
+        ensureSnoozesHydrated(context)
+        runCatching {
+            getSnoozePrefs(context).edit().remove(alarmId.toString()).apply()
+        }
+        if (alarmId in _activeSnoozes.value) {
+            _activeSnoozes.value = _activeSnoozes.value - alarmId
+        }
+    }
 
     fun scheduleAlarm(context: Context, alarm: AlarmEntity, now: ZonedDateTime = ZonedDateTime.now()): Long? {
         if (!alarm.enabled || alarm.id <= 0L) {
@@ -105,6 +171,7 @@ object AlarmScheduler {
             vibrate = vibrate,
             snoozeEnabled = false
         )
+        saveSnoozeRecord(context, alarmId, triggerMillis)
         AlarmNotifications.showSnoozeNotification(
             context = context,
             alarmId = alarmId,
@@ -121,6 +188,7 @@ object AlarmScheduler {
         if (alarmId <= 0L) return
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelPending(context, manager, alarmId, isSnooze = true)
+        clearSnoozeRecord(context, alarmId)
         AlarmNotifications.cancelSnoozeNotification(context, alarmId)
         ClockWidgetProvider.refresh(context)
     }
@@ -130,6 +198,7 @@ object AlarmScheduler {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         cancelPending(context, manager, alarmId, isSnooze = false)
         cancelPending(context, manager, alarmId, isSnooze = true)
+        clearSnoozeRecord(context, alarmId)
         cancelUpcomingReminder(context, alarmId)
         AlarmNotifications.cancelAllForAlarm(context, alarmId)
         ClockWidgetProvider.refresh(context)

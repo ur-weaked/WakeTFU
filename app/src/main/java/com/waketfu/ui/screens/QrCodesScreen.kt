@@ -60,11 +60,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.waketfu.data.AlarmEntity
+import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.QrCodeEntity
+import com.waketfu.domain.AlarmScheduleCalculator
 import com.waketfu.qr.QrGenerator
 import com.waketfu.qr.QrScannerView
 import com.waketfu.ui.components.CornerBracketScannerOverlay
+import com.waketfu.ui.components.LockGateDialog
 import com.waketfu.ui.components.SlidingSegmentedControl
+import java.time.ZonedDateTime
 import java.util.UUID
 
 private enum class QrAddMode(val label: String) {
@@ -75,11 +80,16 @@ private enum class QrAddMode(val label: String) {
 @Composable
 fun QrCodesScreen(
     qrCodes: List<QrCodeEntity>,
+    alarms: List<AlarmEntity> = emptyList(),
+    mathSettings: GlobalMathSettings = GlobalMathSettings(),
+    activeSnoozes: Map<Long, Long> = emptyMap(),
+    activeRingingAlarmId: Long = -1L,
     showAddDialog: Boolean,
     onShowAddDialogChange: (Boolean) -> Unit,
     onAddQrCode: (name: String, payload: String) -> Unit,
     onDeleteQrCode: (QrCodeEntity) -> Unit
 ) {
+    var lockedDelete by remember { mutableStateOf<Pair<QrCodeEntity, AlarmEntity>?>(null) }
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -117,7 +127,7 @@ fun QrCodesScreen(
             item {
                 Card(
                     shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -139,7 +149,7 @@ fun QrCodesScreen(
             val bitmap = remember(code.payload) { QrGenerator.renderBitmap(code.payload, 360) }
             Card(
                 shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 modifier = Modifier
                     .fillMaxWidth()
                     .animateItem()
@@ -168,7 +178,26 @@ fun QrCodesScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    IconButton(onClick = { onDeleteQrCode(code) }) {
+                    IconButton(onClick = {
+                        val now = ZonedDateTime.now()
+                        val nowMillis = now.toInstant().toEpochMilli()
+                        val blockingAlarm = alarms.firstOrNull { alarm ->
+                            alarm.assignedCodeId == code.id && (
+                                (activeRingingAlarmId > 0L && activeRingingAlarmId == alarm.id) ||
+                                    AlarmScheduleCalculator.isWithinLockWindow(
+                                        alarm = alarm,
+                                        now = now,
+                                        windowMinutes = 60L,
+                                        snoozeUntilMillis = activeSnoozes[alarm.id]?.takeIf { it > nowMillis }
+                                    )
+                                )
+                        }
+                        if (blockingAlarm != null) {
+                            lockedDelete = code to blockingAlarm
+                        } else {
+                            onDeleteQrCode(code)
+                        }
+                    }) {
                         Icon(Icons.Default.Delete, contentDescription = "Delete ${code.name}")
                     }
                 }
@@ -383,6 +412,30 @@ fun QrCodesScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    lockedDelete?.let { (code, alarm) ->
+        val nowMillis = System.currentTimeMillis()
+        val isRinging = activeRingingAlarmId > 0L && activeRingingAlarmId == alarm.id
+        val isSnoozed = activeSnoozes[alarm.id]?.let { it > nowMillis } == true
+        val (title, subtitle) = when {
+            isRinging -> "QR code in use" to "Verify to delete \"${code.name}\" while an alarm is ringing."
+            isSnoozed -> "QR code in use" to "Verify to delete \"${code.name}\" while an alarm is snoozed."
+            else -> "QR code in use" to "Verify to delete \"${code.name}\" (used by an alarm due within 1 hour)."
+        }
+        LockGateDialog(
+            alarm = alarm,
+            actionLabel = "delete QR code",
+            assignedCode = code,
+            mathSettings = mathSettings,
+            title = title,
+            subtitle = subtitle,
+            onVerified = {
+                lockedDelete = null
+                onDeleteQrCode(code)
+            },
+            onDismiss = { lockedDelete = null }
         )
     }
 }

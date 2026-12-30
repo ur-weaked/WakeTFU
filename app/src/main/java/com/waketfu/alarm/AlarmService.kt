@@ -64,6 +64,7 @@ class AlarmService : Service() {
     private var pauseEndsAtElapsedMillis: Long = 0L
     private var lastPhaseHint: String = PHASE_RINGING
     private var activeIsSnooze: Boolean = false
+    private var activeIsTest: Boolean = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -220,6 +221,7 @@ class AlarmService : Service() {
         activeAlarmId = alarmId
         shouldVibrate = bundledVibrate
         activeIsSnooze = isSnooze
+        activeIsTest = isTest
         cancelPauseTimer()
         isPaused = false
         pauseEndsAtElapsedMillis = 0L
@@ -228,6 +230,7 @@ class AlarmService : Service() {
 
         AlarmNotifications.cancelUpcomingNotification(this, alarmId)
         AlarmNotifications.cancelSnoozeNotification(this, alarmId)
+        AlarmScheduler.clearSnoozeRecord(this, alarmId)
 
         forceMaxAlarmVolume()
         requestAlarmAudioFocus()
@@ -446,7 +449,8 @@ class AlarmService : Service() {
             pauseEndsAtElapsedMillis = pauseEndsAtElapsedMillis,
             hasActiveSession = isSessionActive,
             phaseHint = lastPhaseHint,
-            isSnooze = activeIsSnooze
+            isSnooze = activeIsSnooze,
+            isTest = activeIsTest
         )
     }
 
@@ -478,6 +482,7 @@ class AlarmService : Service() {
         pauseEndsAtElapsedMillis = 0L
         lastPhaseHint = PHASE_RINGING
         activeIsSnooze = false
+        activeIsTest = false
         isSessionActive = false
         activeAlarmId = -1L
         publishPauseState()
@@ -595,7 +600,8 @@ class AlarmService : Service() {
         val pauseEndsAtElapsedMillis: Long = 0L,
         val hasActiveSession: Boolean = false,
         val phaseHint: String = PHASE_RINGING,
-        val isSnooze: Boolean = false
+        val isSnooze: Boolean = false,
+        val isTest: Boolean = false
     )
 
     companion object {

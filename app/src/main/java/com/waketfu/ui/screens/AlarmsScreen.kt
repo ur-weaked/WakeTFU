@@ -1,13 +1,15 @@
 package com.waketfu.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,11 +23,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -46,13 +50,21 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.waketfu.R
+import com.waketfu.alarm.AlarmService
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.GlobalMathSettings
 import com.waketfu.data.QrCodeEntity
@@ -69,6 +82,7 @@ import com.waketfu.ui.components.ExpressiveSwitch
 import com.waketfu.ui.components.LeadingCircleBadge
 import com.waketfu.ui.components.LockGateDialog
 import com.waketfu.ui.components.groupedItemShape
+import com.waketfu.ui.components.horizontalLeftFadeEdge
 import kotlinx.coroutines.delay
 import java.time.ZonedDateTime
 import java.util.Locale
@@ -86,6 +100,9 @@ fun AlarmsScreen(
     qrCodes: List<QrCodeEntity>,
     mathSettings: GlobalMathSettings,
     use24HourFormat: Boolean,
+    activeSnoozes: Map<Long, Long> = emptyMap(),
+    activeSession: AlarmService.PauseSnapshot = AlarmService.PauseSnapshot(),
+    alarmsLoaded: Boolean = true,
     showHoldHintOnce: Boolean = false,
     onHoldHintShown: () -> Unit = {},
     onNewAlarm: () -> Unit,
@@ -93,36 +110,51 @@ fun AlarmsScreen(
     onToggleAlarm: (AlarmEntity, Boolean) -> Unit,
     onSkipNext: (AlarmEntity) -> Unit,
     onDuplicateAlarm: (AlarmEntity) -> Unit,
-    onDeleteAlarm: (AlarmEntity) -> Unit
+    onDeleteAlarm: (AlarmEntity) -> Unit,
+    onOpenActiveAlarm: (alarmId: Long, isSnooze: Boolean, isTest: Boolean) -> Unit = { _, _, _ -> },
+    onCancelSnoozeAndOpen: (AlarmEntity) -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     var now by remember { mutableStateOf(ZonedDateTime.now()) }
+    var wallNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var elapsedNowMillis by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+
     LaunchedEffect(Unit) {
         while (true) {
             now = ZonedDateTime.now()
+            wallNowMillis = System.currentTimeMillis()
+            elapsedNowMillis = SystemClock.elapsedRealtime()
             delay(15_000L)
+        }
+    }
+
+    val hasLiveCountdown = activeSnoozes.values.any { it > wallNowMillis } ||
+        (activeSession.hasActiveSession && activeSession.isPaused)
+    LaunchedEffect(hasLiveCountdown) {
+        if (!hasLiveCountdown) return@LaunchedEffect
+        while (true) {
+            wallNowMillis = System.currentTimeMillis()
+            elapsedNowMillis = SystemClock.elapsedRealtime()
+            delay(500L)
         }
     }
 
     var menuAlarm by remember { mutableStateOf<AlarmEntity?>(null) }
     var confirmingDelete by remember { mutableStateOf(false) }
     var lockedAction by remember { mutableStateOf<PendingLockedAction?>(null) }
-
-    var showingHoldHint by remember { mutableStateOf(false) }
+    var playingHoldHint by remember { mutableStateOf(false) }
     LaunchedEffect(showHoldHintOnce) {
-        if (showHoldHintOnce) {
-            delay(150L)
-            showingHoldHint = true
-            delay(4_000L)
-            showingHoldHint = false
-            onHoldHintShown()
+        if (showHoldHintOnce && !playingHoldHint) {
+            playingHoldHint = true
         }
     }
+    val activeHoldHint = playingHoldHint || showHoldHintOnce
 
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val activeCardColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val inactiveCardColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val sheetBgColor = MaterialTheme.colorScheme.surfaceContainerLow
-    val sheetRowColor = MaterialTheme.colorScheme.surfaceContainerLowest
+    val sheetBgColor = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow
+    val sheetRowColor = if (isDark) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
     val sheetPillBg = MaterialTheme.colorScheme.primaryContainer
     val sheetPillText = MaterialTheme.colorScheme.onPrimaryContainer
     val sheetBadgeBg = MaterialTheme.colorScheme.primaryContainer
@@ -134,6 +166,14 @@ fun AlarmsScreen(
 
     fun codeLabel(id: Long?): String =
         if (id == null) "Any" else qrCodes.find { it.id == id }?.name ?: "Any"
+
+    fun activeSnoozeUntil(alarmId: Long): Long? {
+        val until = activeSnoozes[alarmId] ?: return null
+        return until.takeIf { it > wallNowMillis }
+    }
+
+    fun isSessionActiveFor(alarmId: Long): Boolean =
+        activeSession.hasActiveSession && activeSession.alarmId > 0L && activeSession.alarmId == alarmId
 
     fun runGuarded(alarm: AlarmEntity, actionLabel: String, execute: () -> Unit) {
         if (AlarmScheduleCalculator.isWithinLockWindow(alarm, now, 60L)) {
@@ -154,7 +194,7 @@ fun AlarmsScreen(
             Card(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    containerColor = if (isDark) MaterialTheme.colorScheme.primaryContainer else Color(0xFFBDD2FF),
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -283,31 +323,31 @@ fun AlarmsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
-                Box(
-                    modifier = Modifier.clipToBounds(),
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    val headerHintText = when {
-                        alarms.isEmpty() -> "0 alarms"
-                        showingHoldHint -> "• hold cards for options"
-                        else -> "• ${alarms.count { it.enabled }}/${alarms.size} active"
-                    }
-                    AnimatedContent(
-                        targetState = headerHintText,
-                        transitionSpec = {
-                            (slideInHorizontally(tween(380)) { it } + fadeIn(tween(240))) togetherWith
-                                (slideOutHorizontally(tween(380)) { -it } + fadeOut(tween(200)))
+                Spacer(Modifier.width(12.dp))
+                val activeCountText = "• ${alarms.count { it.enabled }}/${alarms.size} active"
+                when {
+                    !alarmsLoaded -> Spacer(Modifier.weight(1f))
+                    alarms.isEmpty() -> Text(
+                        text = "0 alarms",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                    activeHoldHint -> AlarmsHeaderHintMarquee(
+                        hintText = "• hold an alarm for options",
+                        activeCountText = activeCountText,
+                        onFinished = {
+                            playingHoldHint = false
+                            onHoldHintShown()
                         },
-                        label = "alarms_header_hint"
-                    ) { label ->
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
+                    else -> Text(
+                        text = activeCountText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -340,12 +380,26 @@ fun AlarmsScreen(
         items(alarms, key = { it.id }) { alarm ->
             val (timeText, periodText) = formatClock(alarm.hour, alarm.minute, use24HourFormat)
             val nextDate = AlarmScheduleCalculator.getNextOccurrence(alarm, now)
-            val locked = AlarmScheduleCalculator.isWithinLockWindow(alarm, now, 60L)
+            val snoozeUntil = activeSnoozeUntil(alarm.id)
+            val sessionActive = isSessionActiveFor(alarm.id)
+            val sessionPaused = sessionActive && activeSession.isPaused &&
+                activeSession.pauseEndsAtElapsedMillis > elapsedNowMillis
+            val isLockedActive = sessionActive || snoozeUntil != null
+            val upcomingLocked = !isLockedActive && AlarmScheduleCalculator.isWithinLockWindow(alarm, now, 60L)
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = if (alarm.enabled) activeCardColor else inactiveCardColor,
-                modifier = Modifier
+            val cardModifier = if (isLockedActive) {
+                Modifier
+                    .fillMaxWidth()
+                    .animateItem()
+                    .clickable {
+                        if (sessionActive) {
+                            onOpenActiveAlarm(alarm.id, activeSession.isSnooze, activeSession.isTest)
+                        } else {
+                            onCancelSnoozeAndOpen(alarm)
+                        }
+                    }
+            } else {
+                Modifier
                     .fillMaxWidth()
                     .animateItem()
                     .combinedClickable(
@@ -355,105 +409,181 @@ fun AlarmsScreen(
                             menuAlarm = alarm
                         }
                     )
+            }
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = if (alarm.enabled && !isLockedActive) activeCardColor else inactiveCardColor,
+                modifier = cardModifier
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                            .fillMaxWidth()
+                            .alpha(if (isLockedActive) 0.28f else 1f)
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text(
-                                text = timeText,
-                                fontSize = 36.sp,
-                                lineHeight = 38.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (alarm.enabled) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
-                                },
-                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum")
-                            )
-                            if (periodText.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Text(
-                                    text = periodText,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 4.dp)
+                                    text = timeText,
+                                    fontSize = 36.sp,
+                                    lineHeight = 38.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (alarm.enabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                    },
+                                    style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum")
                                 )
+                                if (periodText.isNotEmpty()) {
+                                    Text(
+                                        text = periodText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                }
+                                if (alarm.label.isNotBlank()) {
+                                    Text(
+                                        text = alarm.label,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
+                                }
                             }
-                            if (alarm.label.isNotBlank()) {
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
-                                    text = alarm.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(bottom = 5.dp)
+                                    text = AlarmScheduleCalculator.formatScheduleSummary(alarm),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (alarm.enabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
                                 )
+                                if (nextDate != null && !isLockedActive) {
+                                    Text(
+                                        text = "·",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${AlarmScheduleCalculator.formatRelativeDate(nextDate, now)} (${AlarmScheduleCalculator.formatCountdown(nextDate, now)})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (upcomingLocked) {
+                                    Icon(
+                                        imageVector = Icons.Default.Lock,
+                                        contentDescription = "Locked (rings within 1 hour)",
+                                        tint = MaterialTheme.colorScheme.tertiary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
                             }
                         }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = AlarmScheduleCalculator.formatScheduleSummary(alarm),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (alarm.enabled) {
-                                    MaterialTheme.colorScheme.onSurface
+                        ExpressiveSwitch(
+                            checked = alarm.enabled,
+                            enabled = !isLockedActive,
+                            onCheckedChange = { enabled ->
+                                if (isLockedActive) return@ExpressiveSwitch
+                                if (!enabled) {
+                                    runGuarded(alarm, "turn off") { onToggleAlarm(alarm, false) }
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    onToggleAlarm(alarm, true)
                                 }
-                            )
-                            if (nextDate != null) {
-                                Text(
-                                    text = "·",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = "${AlarmScheduleCalculator.formatRelativeDate(nextDate, now)} (${AlarmScheduleCalculator.formatCountdown(nextDate, now)})",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
                             }
-                            if (locked) {
+                        )
+                    }
+
+                    if (isLockedActive) {
+                        val statusText = when {
+                            sessionPaused -> {
+                                val remainingSec = ((activeSession.pauseEndsAtElapsedMillis - elapsedNowMillis + 999L) / 1000L)
+                                    .toInt()
+                                    .coerceAtLeast(0)
+                                "Paused · ${formatCardTimer(remainingSec)}"
+                            }
+                            sessionActive -> "Ringing now"
+                            else -> {
+                                val remainingSec = (((snoozeUntil ?: wallNowMillis) - wallNowMillis + 999L) / 1000L)
+                                    .toInt()
+                                    .coerceAtLeast(0)
+                                "Snoozed · ${formatCardTimer(remainingSec)}"
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.72f),
+                            modifier = Modifier.matchParentSize()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LeadingCircleBadge(
+                                    icon = Icons.Default.Lock,
+                                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    size = 40.dp,
+                                    iconSize = 18.dp
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "Tap to stop now",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.tertiary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                                 Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = "Locked (rings within 1 hour)",
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(13.dp)
+                                    imageVector = Icons.Default.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
-
-                    ExpressiveSwitch(
-                        checked = alarm.enabled,
-                        onCheckedChange = { enabled ->
-                            if (!enabled) {
-                                runGuarded(alarm, "turn off") { onToggleAlarm(alarm, false) }
-                            } else {
-                                onToggleAlarm(alarm, true)
-                            }
-                        }
-                    )
                 }
             }
         }
@@ -685,6 +815,90 @@ fun AlarmsScreen(
             },
             onDismiss = { lockedAction = null }
         )
+    }
+}
+
+@Composable
+private fun AlarmsHeaderHintMarquee(
+    hintText: String,
+    activeCountText: String,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val gapPx = remember(density) { with(density) { 28.dp.toPx() } }
+
+    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    var hintWidthPx by remember { mutableIntStateOf(0) }
+    var activeWidthPx by remember { mutableIntStateOf(0) }
+    var started by remember { mutableStateOf(false) }
+
+    val hintTx = remember { Animatable(0f) }
+    val ready = viewportWidthPx > 0 && hintWidthPx > 0 && activeWidthPx > 0
+
+    LaunchedEffect(ready) {
+        if (!ready || started) return@LaunchedEffect
+        hintTx.snapTo(hintWidthPx.toFloat())
+        started = true
+        hintTx.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
+        )
+        delay(4_000L)
+        hintTx.animateTo(
+            targetValue = -viewportWidthPx.toFloat(),
+            animationSpec = tween(durationMillis = 1_150, easing = FastOutSlowInEasing)
+        )
+        onFinished()
+    }
+
+    val currentHintTx = hintTx.value
+    val activeTx = maxOf(0f, currentHintTx + gapPx + activeWidthPx.toFloat())
+    val showContent = ready && started
+
+    Box(
+        modifier = modifier
+            .clipToBounds()
+            .horizontalLeftFadeEdge(14.dp)
+            .onSizeChanged { viewportWidthPx = it.width },
+        contentAlignment = Alignment.CenterEnd
+    ) {
+        Text(
+            text = hintText,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .wrapContentWidth(unbounded = true, align = Alignment.End)
+                .onSizeChanged { hintWidthPx = it.width }
+                .alpha(if (showContent) 1f else 0f)
+                .graphicsLayer { translationX = currentHintTx }
+        )
+        Text(
+            text = activeCountText,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier
+                .wrapContentWidth(unbounded = true, align = Alignment.End)
+                .onSizeChanged { activeWidthPx = it.width }
+                .alpha(if (showContent) 1f else 0f)
+                .graphicsLayer { translationX = activeTx }
+        )
+    }
+}
+
+private fun formatCardTimer(totalSeconds: Int): String {
+    val s = totalSeconds.coerceAtLeast(0)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    val sec = s % 60
+    return if (h > 0) {
+        "$h:${m.toString().padStart(2, '0')}:${sec.toString().padStart(2, '0')}"
+    } else {
+        "$m:${sec.toString().padStart(2, '0')}"
     }
 }
 
