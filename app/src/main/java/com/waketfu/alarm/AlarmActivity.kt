@@ -45,6 +45,8 @@ class AlarmActivity : ComponentActivity() {
     private var currentAlarmId by mutableLongStateOf(-1L)
     private var currentIsTest by mutableStateOf(false)
     private var currentIsSnooze by mutableStateOf(false)
+    private var backdropBlurWanted by mutableStateOf(true)
+    private var isCrossWindowBlurActive by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -119,8 +121,13 @@ class AlarmActivity : ComponentActivity() {
                         mathSettings = settings.mathSettings,
                         use24HourFormat = settings.use24HourFormat,
                         isSnooze = effectiveIsSnooze,
+                        blurActive = isCrossWindowBlurActive,
                         initialPhaseHint = initialPhaseHint,
                         servicePauseState = servicePauseState,
+                        onRingingBackdropChange = { wantBlur ->
+                            backdropBlurWanted = wantBlur
+                            applyWindowBackdropBlur(wantBlur)
+                        },
                         onPauseRinging = { phaseHint ->
                             sendServiceAction(
                                 action = AlarmService.ACTION_PAUSE_RINGING,
@@ -210,7 +217,7 @@ class AlarmActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         leavingForSystemPrompt = false
-        applyWindowBackdropBlur()
+        applyWindowBackdropBlur(backdropBlurWanted)
     }
 
     override fun onUserLeaveHint() {
@@ -349,26 +356,51 @@ class AlarmActivity : ComponentActivity() {
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
-        applyWindowBackdropBlur()
+        applyWindowBackdropBlur(backdropBlurWanted)
     }
 
-    private fun applyWindowBackdropBlur() {
+    private fun applyWindowBackdropBlur(wantBlur: Boolean) {
+        if (!wantBlur) {
+            // SCANNING and MATH must be crisp, opaque, and never blurred through SurfaceView holes.
+            window.clearFlags(
+                WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.setBackgroundBlurRadius(0)
+                }
+            }
+            window.attributes = window.attributes.apply {
+                dimAmount = 0f
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    blurBehindRadius = 0
+                }
+            }
+            isCrossWindowBlurActive = false
+            return
+        }
+
         window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
-        val blurPx = (48f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+        // 40% of previous 48dp blur = ~19dp for a lighter frosted look where wallpaper remains recognizable.
+        val blurPx = (19f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
         var blurApplied = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
                 val enabled = windowManager.isCrossWindowBlurEnabled
                 if (enabled) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                    window.addFlags(
+                        WindowManager.LayoutParams.FLAG_BLUR_BEHIND or
+                            WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                    )
                     window.setBackgroundBlurRadius(blurPx)
                     window.attributes = window.attributes.apply {
                         blurBehindRadius = blurPx
-                        dimAmount = 0.68f
+                        dimAmount = 0.20f
                     }
                     blurApplied = true
                 } else {
@@ -378,10 +410,13 @@ class AlarmActivity : ComponentActivity() {
             }
         }
         if (!blurApplied) {
+            // Non-blur devices: let RingingScreen draw ONE balanced dark navy scrim (~53%) without stacking window dim.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             window.attributes = window.attributes.apply {
-                dimAmount = 0.80f
+                dimAmount = 0f
             }
         }
+        isCrossWindowBlurActive = blurApplied
     }
 
     companion object {

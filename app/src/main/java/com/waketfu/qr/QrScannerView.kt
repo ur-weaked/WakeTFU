@@ -40,6 +40,7 @@ fun QrScannerView(
     modifier: Modifier = Modifier,
     torchEnabled: Boolean = false,
     cutoutFraction: Float = 0.68f,
+    useTextureView: Boolean = false,
     onHasFlashUnit: (Boolean) -> Unit = {},
     onQrDetected: (String) -> Unit
 ) {
@@ -88,12 +89,23 @@ fun QrScannerView(
         factory = { ctx ->
             val previewView = PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
+                if (useTextureView) {
+                    implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                }
             }
             val viewDims = intArrayOf(0, 0)
             previewView.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
                 synchronized(viewDims) {
                     viewDims[0] = v.width
                     viewDims[1] = v.height
+                }
+            }
+            previewView.post {
+                if (previewView.width > 0 && previewView.height > 0) {
+                    synchronized(viewDims) {
+                        viewDims[0] = previewView.width
+                        viewDims[1] = previewView.height
+                    }
                 }
             }
             val providerFuture = ProcessCameraProvider.getInstance(ctx)

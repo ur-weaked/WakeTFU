@@ -14,6 +14,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -273,10 +274,12 @@ private fun WakeTFURoot(
                     actions = {
                         IconButton(onClick = { if (menuOpen) handleBackOrClose() else menuOpen = true }) {
                             AnimatedContent(
-                                targetState = menuOpen || currentScreen != AppScreen.ALARMS,
+                                targetState = menuOpen,
                                 transitionSpec = {
-                                    (fadeIn(tween(140)) + scaleIn(tween(140), initialScale = 0.8f)) togetherWith
-                                        (fadeOut(tween(100)) + scaleOut(tween(100), targetScale = 0.8f))
+                                    (fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                                        scaleIn(tween(200, easing = FastOutSlowInEasing), initialScale = 0.85f)) togetherWith
+                                        (fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                                            scaleOut(tween(140, easing = FastOutSlowInEasing), targetScale = 0.85f))
                                 },
                                 label = "menu_icon_morph"
                             ) { showClose ->
@@ -296,8 +299,10 @@ private fun WakeTFURoot(
                     )
                 AnimatedVisibility(
                     visible = showFab,
-                    enter = fadeIn(tween(160)) + scaleIn(spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium)),
-                    exit = fadeOut(tween(120)) + scaleOut(tween(120))
+                    enter = fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        scaleIn(spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)),
+                    exit = fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                        scaleOut(tween(160, easing = FastOutSlowInEasing), targetScale = 0.85f)
                 ) {
                     FloatingActionButton(
                         onClick = {
@@ -324,8 +329,9 @@ private fun WakeTFURoot(
             AnimatedContent(
                 targetState = currentScreen,
                 transitionSpec = {
-                    (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 28 }) togetherWith
-                        fadeOut(tween(120))
+                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 36 }) togetherWith
+                        fadeOut(tween(180, easing = FastOutSlowInEasing))
                 },
                 label = "screen_transition",
                 modifier = Modifier
@@ -380,8 +386,8 @@ private fun WakeTFURoot(
 
         AnimatedVisibility(
             visible = menuOpen,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(150))
+            enter = fadeIn(tween(260, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(200, easing = FastOutSlowInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -396,8 +402,8 @@ private fun WakeTFURoot(
 
         AnimatedVisibility(
             visible = menuOpen,
-            enter = slideInHorizontally(tween(220)) { it },
-            exit = slideOutHorizontally(tween(180)) { it },
+            enter = slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it },
+            exit = slideOutHorizontally(tween(220, easing = FastOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
             Surface(

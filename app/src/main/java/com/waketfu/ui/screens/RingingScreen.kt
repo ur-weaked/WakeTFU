@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -20,6 +21,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -121,7 +123,7 @@ private data class MathExitSpot(
     val yFraction: Float
 )
 
-private val RingScrimColor = Color(0xC204070D)
+private val RingFallbackScrimColor = Color(0x8804070D) // ~53% single dim on non-blur devices
 private val RingClockColor = Color(0xFFDCE7FF)
 private val RingLabelColor = Color(0xFFC7D8FA).copy(alpha = 0.88f)
 private val RingFallbackBrandColor = Color(0xFF94B5FF).copy(alpha = 0.55f)
@@ -141,8 +143,10 @@ fun RingingScreen(
     mathSettings: GlobalMathSettings,
     use24HourFormat: Boolean,
     isSnooze: Boolean = false,
+    blurActive: Boolean = false,
     initialPhaseHint: String = AlarmService.PHASE_RINGING,
     servicePauseState: AlarmService.PauseSnapshot = AlarmService.PauseSnapshot(),
+    onRingingBackdropChange: (wantBlur: Boolean) -> Unit = {},
     onPauseRinging: (phaseHint: String) -> Unit,
     onResumeRinging: (phaseHint: String?) -> Unit,
     onDismiss: () -> Unit,
@@ -235,8 +239,10 @@ fun RingingScreen(
         onPauseRinging(targetPhase.name)
     }
 
-    // Request camera permission once when entering SCANNING without permission
+    // Only enable cross-window wallpaper blur while on the RINGING screen;
+    // keep SCANNING and MATH completely crisp and unblurred.
     LaunchedEffect(phase) {
+        onRingingBackdropChange(phase == RingPhase.RINGING)
         if (phase == RingPhase.RINGING) {
             awaitingServicePause = false
             isRingingPaused = false
@@ -305,7 +311,11 @@ fun RingingScreen(
     ) {
         AnimatedContent(
             targetState = phase,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            transitionSpec = {
+                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                    scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                    fadeOut(tween(180, easing = FastOutSlowInEasing))
+            },
             label = "ringing_phase"
         ) { currentPhase ->
             when (currentPhase) {
@@ -350,7 +360,7 @@ fun RingingScreen(
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(RingScrimColor)
+                            .background(if (blurActive) Color.Transparent else RingFallbackScrimColor)
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     ) {
@@ -637,6 +647,7 @@ fun RingingScreen(
                             QrScannerView(
                                 modifier = Modifier.fillMaxSize(),
                                 torchEnabled = torchEnabled,
+                                useTextureView = true,
                                 onHasFlashUnit = { hasFlashUnit = it },
                                 onQrDetected = { raw ->
                                     if (!scanMatched && !isDismissing) {
@@ -855,10 +866,14 @@ fun RingingScreen(
 
                 RingPhase.MATH -> {
                     val current = equations.getOrNull(equationIndex.coerceIn(0, (equations.size - 1).coerceAtLeast(0)))
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground
+                    ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
                             .statusBarsPadding()
                             .navigationBarsPadding()
                     ) {
@@ -930,6 +945,7 @@ fun RingingScreen(
                                     text = current.prompt(),
                                     fontSize = 42.sp,
                                     fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onBackground,
                                     style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum")
                                 )
 
@@ -993,6 +1009,7 @@ fun RingingScreen(
                                 }
                             }
                         }
+                    }
                     }
                 }
             }

@@ -6,6 +6,6 @@
         <item name="android:colorBackgroundCacheHint">@null</item>
         <item name="android:windowShowWallpaper">true</item>
         <item name="android:backgroundDimEnabled">true</item>
-        <item name="android:backgroundDimAmount">0.78</item>
+        <item name="android:backgroundDimAmount">0.20</item>
     </style>
 </resources>

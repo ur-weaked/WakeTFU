@@ -2,9 +2,12 @@ package com.waketfu.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -279,7 +282,11 @@ fun AlarmEditorDialog(
                         ) {
                             AnimatedContent(
                                 targetState = repeatMode,
-                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(110)) },
+                                transitionSpec = {
+                                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                                        slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 18 }) togetherWith
+                                        fadeOut(tween(150, easing = FastOutSlowInEasing))
+                                },
                                 label = "repeat_mode_body"
                             ) { mode ->
                                 when (mode) {
@@ -321,22 +328,32 @@ fun AlarmEditorDialog(
                                             ) {
                                                 DAY_PRESETS.forEach { (presetLabel, presetDays) ->
                                                     val matches = effectiveSelectedDays == presetDays
+                                                    val presetBg by animateColorAsState(
+                                                        targetValue = if (matches) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                                        },
+                                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                                        label = "preset_bg"
+                                                    )
+                                                    val presetFg by animateColorAsState(
+                                                        targetValue = if (matches) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                                        label = "preset_fg"
+                                                    )
                                                     Surface(
                                                         onClick = {
                                                             daysTouched = true
                                                             selectedDays = presetDays
                                                         },
                                                         shape = RoundedCornerShape(10.dp),
-                                                        color = if (matches) {
-                                                            MaterialTheme.colorScheme.primary
-                                                        } else {
-                                                            MaterialTheme.colorScheme.surfaceContainerLow
-                                                        },
-                                                        contentColor = if (matches) {
-                                                            MaterialTheme.colorScheme.onPrimary
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
+                                                        color = presetBg,
+                                                        contentColor = presetFg,
                                                         border = if (matches) null else BorderStroke(
                                                             1.dp,
                                                             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -365,6 +382,24 @@ fun AlarmEditorDialog(
                                             ) {
                                                 DAY_LABELS.forEach { (dayNum, labelText) ->
                                                     val active = dayNum in effectiveSelectedDays
+                                                    val dayBg by animateColorAsState(
+                                                        targetValue = if (active) {
+                                                            MaterialTheme.colorScheme.primaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                                        },
+                                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                                        label = "day_bg"
+                                                    )
+                                                    val dayFg by animateColorAsState(
+                                                        targetValue = if (active) {
+                                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        },
+                                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                                        label = "day_fg"
+                                                    )
                                                     Surface(
                                                         onClick = {
                                                             val base = effectiveSelectedDays
@@ -372,16 +407,8 @@ fun AlarmEditorDialog(
                                                             selectedDays = if (active) base - dayNum else base + dayNum
                                                         },
                                                         shape = RoundedCornerShape(12.dp),
-                                                        color = if (active) {
-                                                            MaterialTheme.colorScheme.primaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.surfaceContainerLow
-                                                        },
-                                                        contentColor = if (active) {
-                                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
+                                                        color = dayBg,
+                                                        contentColor = dayFg,
                                                         border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                                                         modifier = Modifier
                                                             .weight(1f)
