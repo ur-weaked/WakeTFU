@@ -9,7 +9,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -562,7 +561,7 @@ fun RingingScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier.height(20.dp)
                                 ) {
-                                    AnimatedVisibility(
+                                    androidx.compose.animation.AnimatedVisibility(
                                         visible = showHoldHint,
                                         enter = fadeIn(tween(160, easing = FastOutSlowInEasing)),
                                         exit = fadeOut(tween(240, easing = FastOutSlowInEasing))
