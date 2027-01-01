@@ -366,8 +366,8 @@ fun RingingScreen(
                         val rootH = maxHeight
                         val clockTopPadding = (rootH * 0.11f).coerceIn(28.dp, 88.dp)
                         val snoozeBottomPadding = (rootH * 0.12f).coerceIn(32.dp, 96.dp)
-                        val stopCoreSize = 134.dp
-                        val rippleMaxDiameter = 288.dp
+                        val stopCoreSize = 160.dp
+                        val rippleMaxRadius = 190.dp
                         val calcTargetSize = 60.dp
                         val calcIconSize = 22.dp
 
@@ -383,7 +383,7 @@ fun RingingScreen(
                             val centerY = hPx / 2f
                             // Exclude the Stop circle core (+ small buffer) and Snooze pill area only;
                             // non-interactive clock/date/label remain fair hiding spots.
-                            val stopExcludeRadius = with(density) { 98.dp.toPx() } + iconPx / 2f
+                            val stopExcludeRadius = with(density) { 104.dp.toPx() } + iconPx / 2f
                             val snoozeCenterY = hPx - with(density) { (snoozeBottomPadding + 28.dp).toPx() }
                             val snoozeHalfW = with(density) { 142.dp.toPx() } + iconPx / 2f
                             val snoozeHalfH = with(density) { 38.dp.toPx() } + iconPx / 2f
@@ -491,16 +491,14 @@ fun RingingScreen(
                             )
                         }
 
-                        // Dead-center transparent Stop circle with 3 crisp flat-filled concentric fading ripples
+                        // Dead-center transparent Stop circle with unclipped expanding flat-filled cobalt ripples
                         Box(
                             contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(rippleMaxDiameter)
+                            modifier = Modifier.fillMaxSize()
                         ) {
                             Canvas(modifier = Modifier.fillMaxSize()) {
                                 val coreRadius = with(density) { (stopCoreSize / 2f).toPx() }
-                                val maxRadius = size.minDimension / 2f
+                                val maxRadius = with(density) { rippleMaxRadius.toPx() }
                                 val span = (maxRadius - coreRadius).coerceAtLeast(1f)
 
                                 // Two staggered expanding flat-filled ripple discs fading as they grow
@@ -540,7 +538,7 @@ fun RingingScreen(
                                 Text(
                                     text = "Stop",
                                     fontFamily = FontFamily.SansSerif,
-                                    fontSize = 26.sp,
+                                    fontSize = 28.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = RingClockColor
                                 )

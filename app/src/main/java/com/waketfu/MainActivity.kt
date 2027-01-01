@@ -25,6 +25,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,6 +68,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -329,9 +331,13 @@ private fun WakeTFURoot(
             AnimatedContent(
                 targetState = currentScreen,
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                        slideInVertically(tween(260, easing = FastOutSlowInEasing)) { it / 36 }) togetherWith
-                        fadeOut(tween(180, easing = FastOutSlowInEasing))
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val enterOffset: (Int) -> Int = { if (forward) it / 20 else -it / 20 }
+                    val exitOffset: (Int) -> Int = { if (forward) -it / 28 else it / 28 }
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        slideInVertically(tween(240, easing = FastOutSlowInEasing), enterOffset)) togetherWith
+                        (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(tween(160, easing = FastOutSlowInEasing), exitOffset))
                 },
                 label = "screen_transition",
                 modifier = Modifier
@@ -484,19 +490,40 @@ private fun WakeTFURoot(
             }
         }
 
-        editingAlarm?.let { (alarm, isNew) ->
-            AlarmEditorDialog(
-                initialAlarm = alarm,
-                isNew = isNew,
-                qrCodes = qrCodes,
-                use24HourFormat = settings.use24HourFormat,
-                mathSettings = settings.mathSettings,
-                onSave = { saved ->
-                    vm.saveAlarm(saved)
-                    editingAlarm = null
-                },
-                onDismiss = { editingAlarm = null }
-            )
+        var lastEditingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
+        if (editingAlarm != null) {
+            lastEditingAlarm = editingAlarm
+        }
+        AnimatedVisibility(
+            visible = editingAlarm != null,
+            enter = fadeIn(tween(220, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(170, easing = FastOutSlowInEasing))
+        ) {
+            val current = editingAlarm ?: lastEditingAlarm ?: return@AnimatedVisibility
+            key(current.first.id, current.second) {
+                AlarmEditorDialog(
+                    initialAlarm = current.first,
+                    isNew = current.second,
+                    qrCodes = qrCodes,
+                    use24HourFormat = settings.use24HourFormat,
+                    mathSettings = settings.mathSettings,
+                    cardModifier = Modifier.animateEnterExit(
+                        enter = scaleIn(
+                            animationSpec = tween(240, easing = FastOutSlowInEasing),
+                            initialScale = 0.95f
+                        ) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 20 },
+                        exit = scaleOut(
+                            animationSpec = tween(170, easing = FastOutSlowInEasing),
+                            targetScale = 0.96f
+                        ) + slideOutVertically(tween(170, easing = FastOutSlowInEasing)) { it / 28 }
+                    ),
+                    onSave = { saved ->
+                        vm.saveAlarm(saved)
+                        editingAlarm = null
+                    },
+                    onDismiss = { editingAlarm = null }
+                )
+            }
         }
 
         if (showEasterEgg) {

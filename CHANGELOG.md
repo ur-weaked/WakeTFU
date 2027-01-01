@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.2-beta (versionCode 23)
+
+### Changed
+- **Larger Stop circle & unclipped ripples:** Enlarged the centered **Stop** button and let its expanding soft cobalt ripples fill the screen without clipping on narrow displays, while keeping the **Snooze** pill and 2-second hold behavior unchanged.
+- **Readable locked alarm cards:** When an alarm is ringing, paused, or snoozed, its clock, label, and schedule stay readable on the left while the switch makes room for the red lock icon and right-aligned live status (**Tap to stop now**) on the right.
+- **Smoother transitions:** Opening and closing the alarm editor now fades and settles in place as a smooth overlay instead of snapping, tab switches glide slightly in the direction you move, and repeat-schedule options adjust height smoothly.
+
 ## 0.7.0-beta (versionCode 22)
 
 ### Fixed

@@ -3,6 +3,7 @@ package com.waketfu.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -10,7 +11,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,8 +80,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.waketfu.data.AlarmEntity
 import com.waketfu.data.EmergencyExitMode
 import com.waketfu.data.GlobalMathSettings
@@ -114,7 +116,8 @@ fun AlarmEditorDialog(
     use24HourFormat: Boolean,
     mathSettings: GlobalMathSettings,
     onSave: (AlarmEntity) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    cardModifier: Modifier = Modifier
 ) {
     var label by remember { mutableStateOf(initialAlarm.label) }
     var hour by remember { mutableIntStateOf(initialAlarm.hour) }
@@ -197,22 +200,30 @@ fun AlarmEditorDialog(
         }
     }
 
-    Dialog(
-        onDismissRequest = { requestClose() },
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            dismissOnBackPress = false,
-            dismissOnClickOutside = true
-        )
-    ) {
-        BackHandler(enabled = true) { requestClose() }
+    BackHandler(enabled = true) { requestClose() }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { requestClose() },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
+                .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
+                .then(cardModifier)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { /* consume taps so card clicks do not dismiss */ }
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
@@ -279,7 +290,8 @@ fun AlarmEditorDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 148.dp),
+                                .heightIn(min = 148.dp)
+                                .animateContentSize(animationSpec = tween(220, easing = FastOutSlowInEasing)),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             AnimatedContent(

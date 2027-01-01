@@ -1,0 +1,6 @@
+- Suppressed floating alarm notifications on the alarm screen and test rings.
+- Steady Snooze pill: "Hold to snooze" sits above it (shows on tap, hides after 0.8s hold; 2s hold kept).
+- Larger Stop circle with full-screen unclipped ripples.
+- Locked alarm cards stay readable with status and lock icon on the right.
+- Smoother editor, tab, and repeat-option transitions.
+- Sunday-start day chips, 1.5s Alarms hint delay, and Permissions subtitle.
