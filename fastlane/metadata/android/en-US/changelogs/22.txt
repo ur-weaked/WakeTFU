@@ -1,0 +1,6 @@
+- Suppressed floating alarm notifications on the alarm screen and test rings.
+- Fixed the Snooze pill expanding or shifting; moved "Hold to snooze" above it (shows on short tap, hides on 0.8s+ hold; 2s hold kept).
+- Larger Stop circle and ripples for easier tapping.
+- Sunday-start single-letter day chips (S M T W T F S) in the editor.
+- Added a 1.5s delay before the Alarms header hint slides in.
+- Added a short helper subtitle under Permissions in Settings.

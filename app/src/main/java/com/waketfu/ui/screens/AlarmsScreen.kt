@@ -834,12 +834,21 @@ private fun AlarmsHeaderHintMarquee(
     var started by remember { mutableStateOf(false) }
 
     val hintTx = remember { Animatable(0f) }
+    val preDelayActiveAlpha = remember { Animatable(1f) }
+    var marqueePhaseStarted by remember { mutableStateOf(false) }
     val ready = viewportWidthPx > 0 && hintWidthPx > 0 && activeWidthPx > 0
 
     LaunchedEffect(ready) {
         if (!ready || started) return@LaunchedEffect
-        hintTx.snapTo(hintWidthPx.toFloat())
         started = true
+        hintTx.snapTo(hintWidthPx.toFloat())
+        delay(1_500L)
+        preDelayActiveAlpha.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        )
+        marqueePhaseStarted = true
+        preDelayActiveAlpha.snapTo(1f)
         hintTx.animateTo(
             targetValue = 0f,
             animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing)
@@ -853,8 +862,11 @@ private fun AlarmsHeaderHintMarquee(
     }
 
     val currentHintTx = hintTx.value
-    val activeTx = maxOf(0f, currentHintTx + gapPx + activeWidthPx.toFloat())
-    val showContent = ready && started
+    val activeTx = if (marqueePhaseStarted) {
+        maxOf(0f, currentHintTx + gapPx + activeWidthPx.toFloat())
+    } else {
+        0f
+    }
 
     Box(
         modifier = modifier
@@ -872,7 +884,7 @@ private fun AlarmsHeaderHintMarquee(
             modifier = Modifier
                 .wrapContentWidth(unbounded = true, align = Alignment.End)
                 .onSizeChanged { hintWidthPx = it.width }
-                .alpha(if (showContent) 1f else 0f)
+                .alpha(if (marqueePhaseStarted) 1f else 0f)
                 .graphicsLayer { translationX = currentHintTx }
         )
         Text(
@@ -884,7 +896,7 @@ private fun AlarmsHeaderHintMarquee(
             modifier = Modifier
                 .wrapContentWidth(unbounded = true, align = Alignment.End)
                 .onSizeChanged { activeWidthPx = it.width }
-                .alpha(if (showContent) 1f else 0f)
+                .alpha(if (marqueePhaseStarted) 1f else preDelayActiveAlpha.value)
                 .graphicsLayer { translationX = activeTx }
         )
     }

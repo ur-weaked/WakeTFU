@@ -33,7 +33,6 @@ object AlarmScheduler {
     const val EXTRA_OPEN_IMMEDIATELY = "extra_open_immediately"
 
     const val ACTION_UPCOMING_REMINDER = "com.waketfu.ACTION_UPCOMING_REMINDER"
-    const val ACTION_CANCEL_SNOOZE = "com.waketfu.ACTION_CANCEL_SNOOZE"
 
     private const val SNOOZE_PREFS_NAME = "waketfu_active_snoozes"
 

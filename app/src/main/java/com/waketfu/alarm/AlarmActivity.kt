@@ -20,6 +20,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,6 +44,7 @@ class AlarmActivity : ComponentActivity() {
     private var isRinging = true
     private var lastRelaunchAttemptElapsed = 0L
     private var currentAlarmId by mutableLongStateOf(-1L)
+    private var intentVersion by mutableIntStateOf(0)
     private var currentIsTest by mutableStateOf(false)
     private var currentIsSnooze by mutableStateOf(false)
     private var backdropBlurWanted by mutableStateOf(true)
@@ -91,7 +93,7 @@ class AlarmActivity : ComponentActivity() {
             var alarm by remember { mutableStateOf<AlarmEntity?>(null) }
             var assignedCode by remember { mutableStateOf<QrCodeEntity?>(null) }
 
-            LaunchedEffect(currentAlarmId) {
+            LaunchedEffect(currentAlarmId, intentVersion) {
                 val loaded = app.repository.getAlarm(currentAlarmId)
                 alarm = loaded
                 assignedCode = loaded?.assignedCodeId?.let { app.repository.getQrCode(it) }
@@ -183,6 +185,7 @@ class AlarmActivity : ComponentActivity() {
         currentAlarmId = intent.getLongExtra(AlarmScheduler.EXTRA_ALARM_ID, currentAlarmId)
         currentIsTest = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_TEST, currentIsTest)
         currentIsSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, currentIsSnooze)
+        intentVersion += 1
         isRinging = true
         handleCancelSnoozeIfRequested(intent)
     }
@@ -217,7 +220,16 @@ class AlarmActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         leavingForSystemPrompt = false
+        AlarmService.isAlarmScreenVisible = true
+        if (isRinging) {
+            sendServiceAction(AlarmService.ACTION_QUIET_NOTIFICATION)
+        }
         applyWindowBackdropBlur(backdropBlurWanted)
+    }
+
+    override fun onPause() {
+        AlarmService.isAlarmScreenVisible = false
+        super.onPause()
     }
 
     override fun onUserLeaveHint() {

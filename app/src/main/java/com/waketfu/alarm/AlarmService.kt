@@ -65,6 +65,9 @@ class AlarmService : Service() {
     private var lastPhaseHint: String = PHASE_RINGING
     private var activeIsSnooze: Boolean = false
     private var activeIsTest: Boolean = false
+    private var activeLabel: String = "WakeTFU!"
+    private var activeSnoozeEnabled: Boolean = false
+    private var activeNotificationId: Int = FALLBACK_NOTIFICATION_ID
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -115,6 +118,25 @@ class AlarmService : Service() {
                 }
             }
 
+            ACTION_QUIET_NOTIFICATION -> {
+                if (isSessionActive && activeAlarmId > 0L) {
+                    val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                    manager.notify(
+                        activeNotificationId,
+                        buildNotification(
+                            alarmId = activeAlarmId,
+                            label = activeLabel,
+                            isTest = activeIsTest,
+                            snoozeEnabled = activeSnoozeEnabled,
+                            isSnooze = activeIsSnooze,
+                            quiet = true
+                        )
+                    )
+                } else {
+                    stopSelfIfIdle()
+                }
+            }
+
             ACTION_START_RINGING -> handleStartRinging(intent)
 
             else -> stopSelfIfIdle()
@@ -139,6 +161,11 @@ class AlarmService : Service() {
             return
         }
 
+        activeLabel = bundledLabel
+        activeSnoozeEnabled = bundledSnoozeEnabled && !isSnooze
+        activeNotificationId = notificationId
+        val useQuietInitially = isTest || isAlarmScreenVisible
+
         // Acquire wake lock and enter foreground immediately (within Android's 5s FGS contract).
         AlarmWakeLock.acquire(this)
         startForegroundSafe(
@@ -147,8 +174,9 @@ class AlarmService : Service() {
                 alarmId = alarmId,
                 label = bundledLabel,
                 isTest = isTest,
-                snoozeEnabled = bundledSnoozeEnabled && !isSnooze,
-                isSnooze = isSnooze
+                snoozeEnabled = activeSnoozeEnabled,
+                isSnooze = isSnooze,
+                quiet = useQuietInitially
             )
         )
 
@@ -265,6 +293,8 @@ class AlarmService : Service() {
                 val effectiveSnooze = alarm.snoozeEnabled && !isSnooze
                 val bundledEffectiveSnooze = bundledSnoozeEnabled && !isSnooze
                 if (title != bundledLabel || effectiveSnooze != bundledEffectiveSnooze) {
+                    activeLabel = title
+                    activeSnoozeEnabled = effectiveSnooze
                     val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                     manager.notify(
                         notificationId,
@@ -273,7 +303,8 @@ class AlarmService : Service() {
                             label = title,
                             isTest = false,
                             snoozeEnabled = effectiveSnooze,
-                            isSnooze = isSnooze
+                            isSnooze = isSnooze,
+                            quiet = isAlarmScreenVisible
                         )
                     )
                 }
@@ -545,7 +576,8 @@ class AlarmService : Service() {
         label: String,
         isTest: Boolean,
         snoozeEnabled: Boolean,
-        isSnooze: Boolean
+        isSnooze: Boolean,
+        quiet: Boolean = false
     ): Notification {
         val fullScreenIntent = Intent(this, AlarmActivity::class.java).apply {
             addFlags(
@@ -565,17 +597,24 @@ class AlarmService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
+        val channelId = if (quiet) CHANNEL_QUIET_ID else CHANNEL_ID
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(R.drawable.ic_alarm_notif)
             .setColor(AlarmNotifications.NOTIFICATION_ACCENT_COLOR)
             .setContentTitle(if (isTest) "Test · $label" else label)
             .setContentText(AlarmNotifications.formatRingingBannerText(snoozeEnabled))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
-            .setFullScreenIntent(fullScreenPendingIntent, true)
+            .setOnlyAlertOnce(true)
             .setContentIntent(fullScreenPendingIntent)
+
+        if (quiet) {
+            builder.setSilent(true)
+        } else {
+            builder.setFullScreenIntent(fullScreenPendingIntent, true)
+        }
 
         if (isTest) {
             val stopIntent = Intent(this, AlarmService::class.java).apply {
@@ -606,11 +645,13 @@ class AlarmService : Service() {
 
     companion object {
         const val CHANNEL_ID = "waketfu_ringing_channel"
+        const val CHANNEL_QUIET_ID = "waketfu_ringing_quiet_channel"
         const val MISSED_CHANNEL_ID = "waketfu_missed_alarm_channel"
         const val ACTION_START_RINGING = "com.waketfu.ACTION_START_RINGING"
         const val ACTION_PAUSE_RINGING = "com.waketfu.ACTION_PAUSE_RINGING"
         const val ACTION_RESUME_RINGING = "com.waketfu.ACTION_RESUME_RINGING"
         const val ACTION_STOP_RINGING = "com.waketfu.ACTION_STOP_RINGING"
+        const val ACTION_QUIET_NOTIFICATION = "com.waketfu.ACTION_QUIET_NOTIFICATION"
         const val EXTRA_PHASE_HINT = "extra_phase_hint"
         const val EXTRA_FROM_FOCUS_LOCK = "extra_from_focus_lock"
         const val PHASE_RINGING = "RINGING"
@@ -618,6 +659,8 @@ class AlarmService : Service() {
         const val PHASE_MATH = "MATH"
         const val PAUSE_DURATION_MILLIS = 60_000L
         private const val FALLBACK_NOTIFICATION_ID = 900_001
+        @Volatile
+        var isAlarmScreenVisible: Boolean = false
         private val _stopEvents = MutableSharedFlow<Long>(extraBufferCapacity = 4)
         val stopEvents: SharedFlow<Long> = _stopEvents.asSharedFlow()
         private val _pauseState = MutableStateFlow(PauseSnapshot())
@@ -636,7 +679,19 @@ class AlarmService : Service() {
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setBypassDnd(true)
             }
+            val quietChannel = NotificationChannel(
+                CHANNEL_QUIET_ID,
+                "${context.getString(R.string.alarm_channel_name)} (on screen)",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Keeps the active alarm alert quiet in the shade while the alarm screen is open."
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setBypassDnd(true)
+            }
             manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(quietChannel)
         }
     }
 }

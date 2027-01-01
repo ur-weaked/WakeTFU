@@ -556,13 +556,22 @@ fun SettingsScreen(
 
         // Group 2: Permissions block with circular check badges
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                text = "Permissions",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
                 modifier = Modifier.padding(horizontal = 6.dp)
-            )
+            ) {
+                Text(
+                    text = "Permissions",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Keep these on so alarms ring on time over your lock screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
 
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 permissions.forEachIndexed { index, entry ->

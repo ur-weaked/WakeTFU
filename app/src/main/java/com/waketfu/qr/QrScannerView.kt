@@ -209,12 +209,17 @@ private fun decodeQrFrame(
 
     val ySize = width * height
     val yData = buffers.ensureY(ySize)
+    if (buffer.position() != 0) buffer.rewind()
+    val limit = buffer.limit()
     if (pixelStride == 1 && rowStride == width) {
-        buffer.get(yData, 0, ySize)
+        val copyLen = buffer.remaining().coerceAtMost(ySize)
+        buffer.get(yData, 0, copyLen)
     } else {
         val rowBytes = buffers.ensureRow(rowStride)
         for (row in 0 until height) {
-            buffer.position(row * rowStride)
+            val rowStart = row * rowStride
+            if (rowStart >= limit) break
+            buffer.position(rowStart)
             val remaining = buffer.remaining().coerceAtMost(rowStride)
             buffer.get(rowBytes, 0, remaining)
             val destOffset = row * width

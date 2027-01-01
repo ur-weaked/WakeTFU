@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0-beta (versionCode 22)
+
+### Fixed
+- **Steady Snooze button:** The **Snooze** pill no longer widens while filling or shifts vertically when the **Hold to snooze** hint appears.
+- **No floating banner on the alarm screen:** Suppresses the app's own floating notification during test rings and while the alarm screen is open, while keeping alerts working on locked screens and when using other apps.
+
+### Changed
+- **Bigger Stop target & ripples:** Enlarged the centered **Stop** circle and expanding cobalt ripples by about 14% for easier half-asleep tapping.
+- **Once-per-ringing snooze hint:** **Hold to snooze** now sits in a fixed space above the button, appears on the first short tap, hides once you hold for 0.8s (or finish snoozing), and stays hidden for that alarm ringing (even if you visit the scanner or math exit and return). It still resets for the next day/time occurrence and keeps the 2-second hold to snooze.
+- **Sunday-start day chips:** Updated the weekday selector to single-letter Material 3 chip styling starting on Sunday (**S M T W T F S**) with smooth color and border transitions.
+- **Clearer Alarms hint & Settings copy:** Waits 1.5 seconds before sliding **hold an alarm for options** into view while showing your active count, and adds a short helper subtitle under **Permissions** in Settings.
+
 ## 0.6.2-beta (versionCode 21)
 
 ### Added

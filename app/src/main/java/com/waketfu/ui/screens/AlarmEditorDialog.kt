@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
@@ -95,7 +96,8 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private val DAY_LABELS = listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "Su")
+// Sunday-first single-letter labels mapped to ISO DayOfWeek numbers (1=Mon..7=Sun)
+private val DAY_LABELS = listOf(7 to "S", 1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S")
 private val DAY_PRESETS = listOf(
     "Daily" to setOf(1, 2, 3, 4, 5, 6, 7),
     "Weekdays" to setOf(1, 2, 3, 4, 5),
@@ -386,7 +388,7 @@ fun AlarmEditorDialog(
                                                         targetValue = if (active) {
                                                             MaterialTheme.colorScheme.primaryContainer
                                                         } else {
-                                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                                            Color.Transparent
                                                         },
                                                         animationSpec = tween(180, easing = FastOutSlowInEasing),
                                                         label = "day_bg"
@@ -400,19 +402,28 @@ fun AlarmEditorDialog(
                                                         animationSpec = tween(180, easing = FastOutSlowInEasing),
                                                         label = "day_fg"
                                                     )
+                                                    val dayBorder by animateColorAsState(
+                                                        targetValue = if (active) {
+                                                            Color.Transparent
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outlineVariant
+                                                        },
+                                                        animationSpec = tween(180, easing = FastOutSlowInEasing),
+                                                        label = "day_border"
+                                                    )
                                                     Surface(
                                                         onClick = {
                                                             val base = effectiveSelectedDays
                                                             daysTouched = true
                                                             selectedDays = if (active) base - dayNum else base + dayNum
                                                         },
-                                                        shape = RoundedCornerShape(12.dp),
+                                                        shape = RoundedCornerShape(8.dp),
                                                         color = dayBg,
                                                         contentColor = dayFg,
-                                                        border = if (active) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                                                        border = BorderStroke(1.dp, dayBorder),
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .height(42.dp)
+                                                            .height(40.dp)
                                                     ) {
                                                         Box(
                                                             contentAlignment = Alignment.Center,

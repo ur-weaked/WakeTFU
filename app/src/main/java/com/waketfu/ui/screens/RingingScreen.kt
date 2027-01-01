@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -75,8 +74,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -213,6 +214,11 @@ fun RingingScreen(
 
     // Stable random seed per ringing session; actual coordinates exclude only Stop and Snooze.
     val iconSeed = remember(alarm?.id) { Random.nextInt() }
+    // Scoped to the ringing session so navigating to SCANNING/MATH and back doesn't reset it;
+    // a new day/time firing launches a fresh AlarmActivity so the hint can appear again.
+    var showHoldHint by remember(alarm?.id) { mutableStateOf(false) }
+    var holdHintShown by remember(alarm?.id) { mutableStateOf(false) }
+    var holdHintDismissed by remember(alarm?.id) { mutableStateOf(false) }
 
     val exitMode = alarm?.emergencyExitEnum() ?: EmergencyExitMode.NONE
     val equations = remember(alarm?.id, exitMode, mathSettings) {
@@ -348,14 +354,7 @@ fun RingingScreen(
                     )
 
                     val holdProgress = remember { Animatable(0f) }
-                    var showHoldHint by remember { mutableStateOf(false) }
                     var snoozeFired by remember { mutableStateOf(false) }
-                    LaunchedEffect(showHoldHint) {
-                        if (showHoldHint) {
-                            delay(1_800L)
-                            showHoldHint = false
-                        }
-                    }
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -368,8 +367,8 @@ fun RingingScreen(
                         val rootH = maxHeight
                         val clockTopPadding = (rootH * 0.11f).coerceIn(28.dp, 88.dp)
                         val snoozeBottomPadding = (rootH * 0.12f).coerceIn(32.dp, 96.dp)
-                        val stopCoreSize = 118.dp
-                        val rippleMaxDiameter = 252.dp
+                        val stopCoreSize = 134.dp
+                        val rippleMaxDiameter = 288.dp
                         val calcTargetSize = 60.dp
                         val calcIconSize = 22.dp
 
@@ -385,7 +384,7 @@ fun RingingScreen(
                             val centerY = hPx / 2f
                             // Exclude the Stop circle core (+ small buffer) and Snooze pill area only;
                             // non-interactive clock/date/label remain fair hiding spots.
-                            val stopExcludeRadius = with(density) { 86.dp.toPx() } + iconPx / 2f
+                            val stopExcludeRadius = with(density) { 98.dp.toPx() } + iconPx / 2f
                             val snoozeCenterY = hPx - with(density) { (snoozeBottomPadding + 28.dp).toPx() }
                             val snoozeHalfW = with(density) { 142.dp.toPx() } + iconPx / 2f
                             val snoozeHalfH = with(density) { 38.dp.toPx() } + iconPx / 2f
@@ -542,7 +541,7 @@ fun RingingScreen(
                                 Text(
                                     text = "Stop",
                                     fontFamily = FontFamily.SansSerif,
-                                    fontSize = 24.sp,
+                                    fontSize = 26.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = RingClockColor
                                 )
@@ -558,17 +557,46 @@ fun RingingScreen(
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = snoozeBottomPadding, start = 24.dp, end = 24.dp)
                             ) {
+                                // Fixed-height slot above the pill so showing/hiding the hint never moves the pill.
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.height(20.dp)
+                                ) {
+                                    AnimatedVisibility(
+                                        visible = showHoldHint,
+                                        enter = fadeIn(tween(160, easing = FastOutSlowInEasing)),
+                                        exit = fadeOut(tween(240, easing = FastOutSlowInEasing))
+                                    ) {
+                                        Text(
+                                            text = "Hold to snooze",
+                                            fontFamily = FontFamily.SansSerif,
+                                            fontSize = 13.sp,
+                                            color = RingDateColor.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .widthIn(min = 216.dp)
                                         .height(52.dp)
                                         .clip(CircleShape)
+                                        .drawBehind {
+                                            // Draw fill behind text without participating in layout so pill width never expands.
+                                            val p = holdProgress.value.coerceIn(0f, 1f)
+                                            if (p > 0f) {
+                                                drawRect(
+                                                    color = RingSnoozeFillColor,
+                                                    size = Size(width = size.width * p, height = size.height)
+                                                )
+                                            }
+                                        }
                                         .border(1.5.dp, RingSnoozeBorderColor, CircleShape)
                                         .pointerInput(alarm?.id) {
                                             detectTapGestures(
                                                 onPress = {
                                                     if (snoozeFired) return@detectTapGestures
+                                                    val pressStartedAt = SystemClock.elapsedRealtime()
                                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     val fillJob = scope.launch {
                                                         holdProgress.animateTo(
@@ -580,19 +608,25 @@ fun RingingScreen(
                                                         )
                                                         if (!snoozeFired) {
                                                             snoozeFired = true
+                                                            showHoldHint = false
+                                                            holdHintDismissed = true
                                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             onSnooze()
                                                         }
                                                     }
                                                     val released = tryAwaitRelease()
-                                                    if (released && !snoozeFired) {
+                                                    if (!snoozeFired) {
                                                         fillJob.cancel()
-                                                        showHoldHint = true
-                                                        scope.launch {
-                                                            holdProgress.animateTo(0f, tween(durationMillis = 220))
+                                                        val heldMs = SystemClock.elapsedRealtime() - pressStartedAt
+                                                        if (released) {
+                                                            if (heldMs >= 800L) {
+                                                                showHoldHint = false
+                                                                holdHintDismissed = true
+                                                            } else if (!holdHintShown && !holdHintDismissed) {
+                                                                holdHintShown = true
+                                                                showHoldHint = true
+                                                            }
                                                         }
-                                                    } else if (!snoozeFired) {
-                                                        fillJob.cancel()
                                                         scope.launch {
                                                             holdProgress.animateTo(0f, tween(durationMillis = 220))
                                                         }
@@ -601,16 +635,6 @@ fun RingingScreen(
                                             )
                                         }
                                 ) {
-                                    // Smooth left-to-right cobalt hold fill
-                                    if (holdProgress.value > 0f) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.CenterStart)
-                                                .fillMaxWidth(holdProgress.value.coerceIn(0f, 1f))
-                                                .fillMaxHeight()
-                                                .background(RingSnoozeFillColor)
-                                        )
-                                    }
                                     Text(
                                         text = "Snooze for ${alarm?.snoozeMinutes ?: 5} min",
                                         fontFamily = FontFamily.SansSerif,
@@ -618,18 +642,6 @@ fun RingingScreen(
                                         fontWeight = FontWeight.Medium,
                                         color = RingClockColor,
                                         modifier = Modifier.padding(horizontal = 28.dp)
-                                    )
-                                }
-                                AnimatedVisibility(
-                                    visible = showHoldHint,
-                                    enter = fadeIn(tween(150)),
-                                    exit = fadeOut(tween(260))
-                                ) {
-                                    Text(
-                                        text = "Hold to snooze",
-                                        fontFamily = FontFamily.SansSerif,
-                                        fontSize = 13.sp,
-                                        color = RingDateColor.copy(alpha = 0.85f)
                                     )
                                 }
                             }
