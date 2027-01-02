@@ -549,7 +549,7 @@ private fun WakeTFURoot(
                 cardModifier = Modifier.animateEnterExit(
                     enter = scaleIn(
                         animationSpec = tween(220, easing = FastOutSlowInEasing),
-                        initialScale = 0.95f
+                        initialScale = 0.92f
                     ),
                     exit = scaleOut(
                         animationSpec = tween(150, easing = FastOutSlowInEasing),

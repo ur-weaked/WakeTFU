@@ -358,8 +358,8 @@ fun RingingScreen(
                         val rootH = maxHeight
                         val clockTopPadding = (rootH * 0.11f).coerceIn(28.dp, 88.dp)
                         val snoozeBottomPadding = (rootH * 0.12f).coerceIn(32.dp, 96.dp)
-                        val stopCoreSize = 160.dp
-                        val rippleMaxRadius = 190.dp
+                        val stopCoreSize = 208.dp
+                        val rippleMaxRadius = 246.dp
                         val calcTargetSize = 60.dp
                         val calcIconSize = 22.dp
 
@@ -375,7 +375,7 @@ fun RingingScreen(
                             val centerY = hPx / 2f
                             // Exclude the Stop circle core (+ small buffer) and Snooze pill area only;
                             // non-interactive clock/date/label remain fair hiding spots.
-                            val stopExcludeRadius = with(density) { 104.dp.toPx() } + iconPx / 2f
+                            val stopExcludeRadius = with(density) { 128.dp.toPx() } + iconPx / 2f
                             val snoozeCenterY = hPx - with(density) { (snoozeBottomPadding + 28.dp).toPx() }
                             val snoozeHalfW = with(density) { 142.dp.toPx() } + iconPx / 2f
                             val snoozeHalfH = with(density) { 38.dp.toPx() } + iconPx / 2f

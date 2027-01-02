@@ -20,16 +20,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,8 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.waketfu.BuildConfig
@@ -46,7 +49,6 @@ import com.waketfu.R
 
 private const val GITHUB_REPO_URL = "https://github.com/ur-weaked/WakeTFU"
 private const val OBTAINIUM_HOME_URL = "https://obtainium.imranr.dev"
-private val ObtainiumPurple = Color(0xFF6B3DF5)
 
 @Composable
 fun AboutDialog(
@@ -55,13 +57,28 @@ fun AboutDialog(
 ) {
     val context = LocalContext.current
     val hasRepoUrl = GITHUB_REPO_URL.isNotBlank()
+    val aboutBody = remember {
+        buildAnnotatedString {
+            withStyle(
+                ParagraphStyle(
+                    textAlign = TextAlign.Justify,
+                    textIndent = TextIndent(firstLine = 18.sp),
+                    lineHeight = 21.sp
+                )
+            ) {
+                append(
+                    "An alarm built to actually wake you up. It rings at full volume and only stops when you scan a QR code or do math."
+                )
+            }
+        }
+    }
 
     BackHandler(enabled = true) { onDismiss() }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.50f))
+            .background(Color.Black.copy(alpha = 0.48f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -71,14 +88,11 @@ fun AboutDialog(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-            ),
-            tonalElevation = 0.dp,
+            tonalElevation = 6.dp,
             modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = 24.dp)
+                .widthIn(min = 280.dp, max = 360.dp)
+                .fillMaxWidth()
                 .then(cardModifier)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -88,7 +102,7 @@ fun AboutDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 22.dp)
+                    .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 14.dp)
             ) {
                 Text(
                     text = "WakeTFU!",
@@ -96,7 +110,7 @@ fun AboutDialog(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Text(
                     text = "${BuildConfig.VERSION_NAME} • weaked",
                     style = MaterialTheme.typography.bodySmall,
@@ -109,12 +123,18 @@ fun AboutDialog(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "Open-source, 100% offline, and MIT licensed. Full-volume alarms that only stop when you scan your QR code—no accounts, no ads, and no unnecessary permissions.",
+                    text = aboutBody,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f),
-                    lineHeight = 21.sp
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.90f)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "100% offline, open-source, and free!",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
                 HorizontalDivider(
@@ -154,43 +174,31 @@ fun AboutDialog(
                         enabled = hasRepoUrl,
                         onClick = { openInObtainium(context, GITHUB_REPO_URL.trimEnd('/')) },
                         icon = {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .background(ObtainiumPurple, CircleShape)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Download,
-                                    contentDescription = "Obtainium",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_obtainium),
+                                contentDescription = "Obtainium",
+                                tint = Color.Unspecified,
+                                modifier = Modifier.size(22.dp)
+                            )
                         },
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(12.dp))
 
-                OutlinedButton(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Text(
-                        text = "Close",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = "Close",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
                 }
             }
         }
