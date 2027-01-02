@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -89,6 +90,7 @@ import com.waketfu.data.AlarmEntity
 import com.waketfu.data.ThemeMode
 import com.waketfu.ui.AppScreen
 import com.waketfu.ui.MainViewModel
+import com.waketfu.ui.components.AboutDialog
 import com.waketfu.ui.components.EasterEggOverlay
 import com.waketfu.ui.components.GreetingOverlay
 import com.waketfu.ui.screens.AlarmEditorDialog
@@ -225,6 +227,7 @@ private fun WakeTFURoot(
     var menuOpen by remember { mutableStateOf(false) }
     var editingAlarm by remember { mutableStateOf<Pair<AlarmEntity, Boolean>?>(null) }
     var showAddQrDialog by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
     var showEasterEgg by remember { mutableStateOf(false) }
     var hasShownHoldHint by remember { mutableStateOf(false) }
 
@@ -249,8 +252,8 @@ private fun WakeTFURoot(
         }
     }
 
-    // Intercept Back only when editing is closed, we are on a sub-page, Easter egg is open, or menu is open
-    BackHandler(enabled = editingAlarm == null && (showEasterEgg || menuOpen || currentScreen != AppScreen.ALARMS)) {
+    // Intercept Back only when editor/About are closed, we are on a sub-page, Easter egg is open, or menu is open
+    BackHandler(enabled = editingAlarm == null && !showAboutDialog && (showEasterEgg || menuOpen || currentScreen != AppScreen.ALARMS)) {
         handleBackOrClose()
     }
 
@@ -462,6 +465,16 @@ private fun WakeTFURoot(
                             }
                         )
                     }
+                    NavigationDrawerItem(
+                        icon = { Icon(Icons.Outlined.Info, contentDescription = null) },
+                        label = { Text("About") },
+                        selected = false,
+                        colors = drawerColors,
+                        onClick = {
+                            menuOpen = false
+                            showAboutDialog = true
+                        }
+                    )
 
                     Spacer(Modifier.weight(1f))
                     Box(
@@ -524,6 +537,26 @@ private fun WakeTFURoot(
                     onDismiss = { editingAlarm = null }
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = showAboutDialog,
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(150, easing = FastOutSlowInEasing))
+        ) {
+            AboutDialog(
+                onDismiss = { showAboutDialog = false },
+                cardModifier = Modifier.animateEnterExit(
+                    enter = scaleIn(
+                        animationSpec = tween(220, easing = FastOutSlowInEasing),
+                        initialScale = 0.95f
+                    ),
+                    exit = scaleOut(
+                        animationSpec = tween(150, easing = FastOutSlowInEasing),
+                        targetScale = 0.96f
+                    )
+                )
+            )
         }
 
         if (showEasterEgg) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.3-beta (versionCode 24)
+
+### Added
+- **About card in side menu:** Added an animated **About** popup showing the current version, offline/MIT summary, and **GitHub** and **Obtainium** update badges with zero extra permissions.
+
+### Improved
+- **Smoother Stop ripples:** Isolated the two expanding **Stop** ripples on their own drawing layer with no per-frame allocations or parent redraws, keeping animations smooth on dim-only screens.
+
 ## 0.7.2-beta (versionCode 23)
 
 ### Changed

@@ -41,6 +41,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
@@ -79,6 +80,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -90,6 +92,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -341,17 +344,6 @@ fun RingingScreen(
                     val displayLabel = rawLabel.ifBlank { "WakeTFU!" }
                     val labelColor = if (rawLabel.isBlank()) RingFallbackBrandColor else RingLabelColor
 
-                    val infiniteTransition = rememberInfiniteTransition(label = "stop_ripple")
-                    val rippleProgress by infiniteTransition.animateFloat(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(durationMillis = 2600, easing = LinearEasing),
-                            repeatMode = RepeatMode.Restart
-                        ),
-                        label = "ripple_phase"
-                    )
-
                     val holdProgress = remember { Animatable(0f) }
                     var snoozeFired by remember { mutableStateOf(false) }
 
@@ -496,31 +488,10 @@ fun RingingScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val coreRadius = with(density) { (stopCoreSize / 2f).toPx() }
-                                val maxRadius = with(density) { rippleMaxRadius.toPx() }
-                                val span = (maxRadius - coreRadius).coerceAtLeast(1f)
-
-                                // Two staggered expanding flat-filled ripple discs fading as they grow
-                                val p1 = rippleProgress
-                                val p2 = (rippleProgress + 0.5f) % 1f
-                                val waves = if (p1 > p2) listOf(p1, p2) else listOf(p2, p1)
-                                waves.forEach { t ->
-                                    val r = coreRadius + span * t
-                                    val alpha = (1f - t) * (1f - t) * 0.24f
-                                    if (alpha > 0.005f) {
-                                        drawCircle(
-                                            color = RingRippleWaveColor.copy(alpha = alpha),
-                                            radius = r
-                                        )
-                                    }
-                                }
-                                // Darker translucent core disc behind transparent Stop label
-                                drawCircle(
-                                    color = RingRippleCoreColor.copy(alpha = 0.36f),
-                                    radius = coreRadius
-                                )
-                            }
+                            StopRippleCanvas(
+                                coreSize = stopCoreSize,
+                                maxRadius = rippleMaxRadius
+                            )
 
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -1043,3 +1014,58 @@ private fun computeRemainingSeconds(
     if (remainingMillis <= 0L) return 0
     return ((remainingMillis + 999L) / 1000L).toInt().coerceIn(0, 60)
 }
+
+@Composable
+private fun StopRippleCanvas(
+    coreSize: Dp,
+    maxRadius: Dp
+) {
+    val infiniteTransition = rememberInfiniteTransition(label = "stop_ripple")
+    val rippleProgress = infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ripple_phase"
+    )
+    val coreRadiusColor = RingRippleCoreColor.copy(alpha = 0.36f)
+
+    Canvas(
+        modifier = Modifier
+            .requiredSize(maxRadius * 2f)
+            .graphicsLayer()
+    ) {
+        val coreRadius = (coreSize / 2f).toPx()
+        val maxR = maxRadius.toPx()
+        val span = (maxR - coreRadius).coerceAtLeast(1f)
+
+        // Two staggered expanding flat-filled ripple discs drawn back-to-front with no per-frame allocation.
+        val p1 = rippleProgress.value
+        val p2 = (p1 + 0.5f) % 1f
+        val outer = if (p1 > p2) p1 else p2
+        val inner = if (p1 > p2) p2 else p1
+
+        val outerAlpha = (1f - outer) * (1f - outer) * 0.24f
+        if (outerAlpha > 0.005f) {
+            drawCircle(
+                color = RingRippleWaveColor.copy(alpha = outerAlpha),
+                radius = coreRadius + span * outer
+            )
+        }
+        val innerAlpha = (1f - inner) * (1f - inner) * 0.24f
+        if (innerAlpha > 0.005f) {
+            drawCircle(
+                color = RingRippleWaveColor.copy(alpha = innerAlpha),
+                radius = coreRadius + span * inner
+            )
+        }
+        // Darker translucent core disc behind transparent Stop label
+        drawCircle(
+            color = coreRadiusColor,
+            radius = coreRadius
+        )
+    }
+}
+
